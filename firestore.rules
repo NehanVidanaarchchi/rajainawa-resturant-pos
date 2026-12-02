@@ -51,6 +51,16 @@ service cloud.firestore {
         && userProfile().role == "admin";
     }
 
+    function canReadStaff(data) {
+      return isAdmin(data.restaurantId)
+        && (userProfile().get("isSuperAdmin", false) == true || data.role in ["cashier", "kitchen"]);
+    }
+
+    function validStaffDetails(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.phone is string && data.phone.size() <= 30;
+    }
+
     function validCategory(data) {
       return data.keys().hasAll([
           "name",
@@ -148,12 +158,37 @@ service cloud.firestore {
 
     match /users/{userId} {
 
-      allow get: if isStaffAuthenticated()
-        && request.auth.uid == userId;
-
-      allow list: if false;
-
-      allow create, update, delete: if false;
+      allow get: if (isStaffAuthenticated() && request.auth.uid == userId) || canReadStaff(resource.data);
+      allow list: if canReadStaff(resource.data);
+      allow create: if userId != request.auth.uid
+        && canReadStaff(request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          "uid", "name", "username", "phone", "role", "restaurantId", "active",
+          "isSuperAdmin", "createdBy", "createdAt", "updatedAt"
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.username is string
+        && request.resource.data.username.matches('^[a-z0-9._-]{3,30}$')
+        && request.resource.data.role in ["admin", "cashier", "kitchen"]
+        && validStaffDetails(request.resource.data)
+        && request.resource.data.active == true
+        && request.resource.data.isSuperAdmin == false
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if canReadStaff(resource.data)
+        && userId != request.auth.uid
+        && resource.data.get("isSuperAdmin", false) == false
+        && resource.data.role in ["admin", "cashier", "kitchen"]
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time
+        && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["name", "phone", "updatedBy", "updatedAt"])
+            && validStaffDetails(request.resource.data))
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["active", "updatedBy", "updatedAt"])
+            && request.resource.data.active is bool)
+        );
+      allow delete: if false;
     }
 
     match /restaurants/{restaurantId} {

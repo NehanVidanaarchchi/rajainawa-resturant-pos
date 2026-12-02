@@ -29,7 +29,7 @@ import {
 
 import {
   useAuth,
-} from "../../context/AuthContext";
+} from "../../context/useAuth";
 
 import useNetwork from "../../hooks/useNetwork";
 
@@ -98,9 +98,11 @@ export default function Staff() {
   const isSuperAdmin =
     profile?.isSuperAdmin === true;
 
-  const allowedRoles = isSuperAdmin
-    ? ["admin", "cashier", "kitchen"]
-    : ["cashier", "kitchen"];
+  const allowedRoles = !isAdmin
+    ? []
+    : isSuperAdmin
+      ? ["admin", "cashier", "kitchen"]
+      : ["cashier", "kitchen"];
 
   const [staff, setStaff] =
     useState([]);
@@ -563,7 +565,7 @@ export default function Staff() {
           <p>
             {isSuperAdmin
               ? "You can create Admin, Cashier and Kitchen accounts."
-              : "You can create Cashier and Kitchen accounts."}
+              : "You can create Cashier and Kitchen accounts. Sign in as Super Admin to add an Administrator."}
           </p>
 
         </div>
