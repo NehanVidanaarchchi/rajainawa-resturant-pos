@@ -1,0 +1,740 @@
+import {
+  useState,
+  useRef,
+} from "react";
+
+import {
+  X,
+  Wallet,
+  Banknote,
+  CreditCard,
+  Landmark,
+  ReceiptText,
+  CheckCircle2,
+  LoaderCircle,
+  Printer,
+} from "lucide-react";
+
+import toast from "react-hot-toast";
+
+import {
+  useAuth,
+} from "../../context/useAuth";
+
+import {
+  completePayment, findPayment,
+} from "../../services/paymentService";
+
+import {
+  formatCurrency,
+  toCents,
+} from "../../utils/currency";
+
+import ManagementDialog from "../ManagementDialog";
+import ReceiptModal from "./ReceiptModal";
+import { db } from "../../config/firebase";
+import { withCheckoutGuard } from "../../services/offlineOrderService";
+import "../../styles/management.css";
+import "../../styles/payment.css";
+
+const paymentMethods = [
+  {
+    id: "cash",
+    label: "Cash",
+    icon: Banknote,
+  },
+  {
+    id: "card",
+    label: "Card",
+    icon: CreditCard,
+  },
+  {
+    id: "transfer",
+    label: "Transfer",
+    icon: Landmark,
+  },
+];
+
+export default function CheckoutModal({
+  order,
+  isOnline,
+  onClose,
+  onSuccess,
+}) {
+  const { profile } = useAuth();
+
+  const canDiscount =
+    profile?.role === "admin";
+
+  const [method, setMethod] =
+    useState("cash");
+
+  const [discountType, setDiscountType] =
+    useState("none");
+
+  const [discountValue, setDiscountValue] =
+    useState("");
+
+  const [received, setReceived] =
+    useState("");
+
+  const [reference, setReference] =
+    useState("");
+
+  const [processing, setProcessing] =
+    useState(false);
+
+  const [result, setResult] =
+    useState(null);
+  const [showReceipt, setShowReceipt] = useState(false);
+
+  const [error, setError] =
+    useState("");
+
+  const [uncertain, setUncertain] =
+    useState(false);
+
+  const busyRef = useRef(false);
+
+  const originalTotalCents =
+    toCents(order.total);
+
+  const enteredDiscount =
+    Number(discountValue || 0);
+
+  const invalidDiscount =
+    !Number.isFinite(enteredDiscount) ||
+    enteredDiscount < 0 ||
+    (
+      discountType === "percentage" &&
+      enteredDiscount > 100
+    ) ||
+    (
+      discountType === "fixed" &&
+      toCents(enteredDiscount) >
+        originalTotalCents
+    );
+
+  let discountCents = 0;
+
+  if (!invalidDiscount && canDiscount) {
+    if (discountType === "fixed") {
+      discountCents =
+        toCents(enteredDiscount);
+    }
+
+    if (discountType === "percentage") {
+      const rate = toCents(enteredDiscount);
+      discountCents = Math.floor(originalTotalCents / 10000) * rate
+        + Math.round((originalTotalCents % 10000) * rate / 10000);
+    }
+  }
+
+  const payableCents =
+    originalTotalCents -
+    discountCents;
+
+  const payable =
+    payableCents / 100;
+
+  const receivedCents =
+    toCents(Number(received || 0));
+
+  const changeCents =
+    method === "cash"
+      ? Math.max(
+          0,
+          receivedCents - payableCents
+        )
+      : 0;
+
+  const insufficientCash =
+    method === "cash" &&
+    (
+      !Number.isFinite(receivedCents) ||
+      receivedCents < payableCents
+    );
+
+  const canSubmit =
+    isOnline &&
+    !processing &&
+    !invalidDiscount &&
+    payableCents > 0 &&
+    !insufficientCash &&
+    (
+      method === "cash" ||
+      reference.trim().length > 0
+    );
+
+  const fieldsLocked =
+    processing || uncertain;
+
+  async function handlePayment(event) {
+    event.preventDefault();
+
+    if (!canSubmit || busyRef.current) {
+      return;
+    }
+
+    const confirmed = window.confirm(
+      uncertain
+        ? "Check or retry the previous payment submission?"
+        : `Confirm ${formatCurrency(payable)} payment?`
+    );
+
+    if (!confirmed) return;
+
+    busyRef.current = true;
+
+    try {
+      setProcessing(true);
+      setError("");
+
+      const existing = await findPayment(profile.restaurantId, order.id);
+      const scope = { projectId: db.app.options.projectId, restaurantId: profile.restaurantId };
+      const payment = existing ?? await withCheckoutGuard(scope, order, () => completePayment({
+          orderId: order.id,
+
+          paymentMethod: method,
+
+          amountReceived:
+            method === "cash"
+              ? receivedCents / 100
+              : payable,
+
+          discountType:
+            canDiscount
+              ? discountType
+              : "none",
+
+          discountValue:
+            canDiscount &&
+            discountType !== "none"
+              ? enteredDiscount
+              : 0,
+
+          reference:
+            method === "cash"
+              ? ""
+              : reference.trim(),
+
+          expectedTotal:
+            originalTotalCents / 100,
+          expectedTicketCount: order.ticketCount,
+        }));
+
+      setResult(payment);
+      setUncertain(false);
+
+      toast.success(
+        payment.alreadyPaid
+          ? "Order was already paid."
+          : "Payment completed successfully."
+      );
+
+    } catch (err) {
+      console.error(
+        "Payment failed:",
+        err.code,
+        err.message
+      );
+
+      const rejectedCodes = [
+        "functions/invalid-argument",
+        "functions/permission-denied",
+        "functions/failed-precondition",
+        "functions/not-found",
+        "functions/unauthenticated",
+      ];
+
+      const rejected = !uncertain && rejectedCodes.includes(err.code);
+
+      setUncertain(!rejected);
+
+      setError(
+        rejected
+          ? err.message
+          : "Payment status is uncertain. Do not collect money again. Check or retry the same payment."
+      );
+
+      toast.error(
+        rejected
+          ? err.message
+          : "Unable to confirm payment status."
+      );
+
+    } finally {
+      busyRef.current = false;
+      setProcessing(false);
+    }
+  }
+
+  function handleFinish() {
+    onSuccess?.(result);
+    onClose();
+  }
+
+  if (result) {
+    return (
+      <>
+      <ManagementDialog label="Payment result" className="checkout-modal" onClose={handleFinish}>
+          <div className="payment-success">
+
+            <div className="payment-success-icon">
+              <CheckCircle2 size={48} />
+            </div>
+
+            <h2>
+              {result.alreadyPaid
+                ? "Order already paid"
+                : "Payment successful"}
+            </h2>
+
+            <p>
+              {order.tableName}
+              {" · "}
+              {order.orderNumber}
+            </p>
+
+            <h1>
+              {formatCurrency(result.total)}
+            </h1>
+
+            <div className="payment-success-details">
+
+              <div className="payment-detail-row">
+                <span>Receipt number</span>
+
+                <strong>
+                  {result.receiptNumber}
+                </strong>
+              </div>
+
+              <div className="payment-detail-row">
+                <span>Payment method</span>
+
+                <strong>
+                  {result.paymentMethod}
+                </strong>
+              </div>
+
+              <div className="payment-detail-row">
+                <span>Amount received</span>
+                <strong>{formatCurrency(result.amountReceived)}</strong>
+              </div>
+
+              {result.paymentMethod === "cash" && <div className="payment-detail-row">
+                <span>Change {result.alreadyPaid ? "recorded" : "to customer"}</span>
+
+                <strong>
+                  {formatCurrency(
+                    result.changeAmount
+                  )}
+                </strong>
+              </div>}
+
+            </div>
+
+            {result.alreadyPaid && (
+              <div className="management-notice">
+                This payment was previously
+                recorded. Do not collect or
+                return cash a second time.
+              </div>
+            )}
+
+            <div className="payment-completed-label">
+              <CheckCircle2 size={18} />
+
+              {result.tableReleased
+                ? "Order completed and table released"
+                : "Takeaway order completed"}
+            </div>
+
+            <button
+              type="button"
+              className="management-primary"
+              onClick={() => setShowReceipt(true)}
+              disabled={!result.paymentId}
+            >
+              <Printer size={18} /> Print receipt
+            </button>
+
+            <button
+              type="button"
+              className="management-secondary"
+              onClick={handleFinish}
+            >
+              Done
+            </button>
+
+          </div>
+        </ManagementDialog>
+        {showReceipt && (
+          <ReceiptModal key={result.paymentId} restaurantId={profile.restaurantId}
+            paymentId={result.paymentId} onClose={() => setShowReceipt(false)} />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <ManagementDialog label="Checkout" className="checkout-modal" busy={processing} onClose={onClose}>
+
+        <div className="management-modal-header">
+
+          <div>
+            <h2 id="checkout-title">
+              Checkout
+            </h2>
+
+            <p>
+              {order.tableName}
+              {" · "}
+              {order.orderNumber}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            className="modal-close"
+            disabled={fieldsLocked}
+            onClick={onClose}
+            aria-label="Close checkout"
+          >
+            <X size={22} />
+          </button>
+
+        </div>
+
+        <form
+          className="checkout-content"
+          onSubmit={handlePayment}
+        >
+
+          {!isOnline && (
+            <div className="management-notice">
+              Internet connection required
+              to complete payment.
+            </div>
+          )}
+
+          {error && (
+            <div className="management-error">
+              {error}
+            </div>
+          )}
+
+          <div className="checkout-summary">
+
+            <div className="checkout-section-title">
+              <ReceiptText size={20} />
+              <h3>Order summary</h3>
+            </div>
+
+            {order.items?.map(
+              (item, index) => (
+                <div
+                  className="checkout-order-item"
+                  key={index}
+                >
+                  <span className="checkout-item-qty">
+                    {item.quantity}×
+                  </span>
+
+                  <div>
+                    <strong>
+                      {item.productName}
+                    </strong>
+
+                    <small>
+                      {item.variantName}
+                    </small>
+                  </div>
+
+                  <strong>
+                    {formatCurrency(
+                      item.lineTotal
+                    )}
+                  </strong>
+                </div>
+              )
+            )}
+
+            <div className="payment-detail-row">
+              <span>Subtotal</span>
+
+              <strong>
+                {formatCurrency(
+                  order.subtotal
+                )}
+              </strong>
+            </div>
+
+            {canDiscount && (
+              <div className="checkout-discount">
+
+                <label className="management-field">
+                  <span>Discount type</span>
+
+                  <select
+                    disabled={fieldsLocked}
+                    value={discountType}
+                    onChange={(e) => {
+                      setDiscountType(
+                        e.target.value
+                      );
+
+                      setDiscountValue("");
+                    }}
+                  >
+                    <option value="none">
+                      No discount
+                    </option>
+
+                    <option value="fixed">
+                      Fixed amount
+                    </option>
+
+                    <option value="percentage">
+                      Percentage
+                    </option>
+                  </select>
+                </label>
+
+                {discountType !== "none" && (
+                  <label className="management-field">
+
+                    <span>
+                      {discountType === "fixed"
+                        ? "Discount amount (LKR)"
+                        : "Discount percentage"}
+                    </span>
+
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      max={
+                        discountType === "fixed"
+                          ? order.total
+                          : 100
+                      }
+                      disabled={fieldsLocked}
+                      value={discountValue}
+                      onChange={(e) =>
+                        setDiscountValue(
+                          e.target.value
+                        )
+                      }
+                    />
+
+                  </label>
+                )}
+
+              </div>
+            )}
+
+            {invalidDiscount && (
+              <p className="checkout-error">
+                Enter a valid discount.
+              </p>
+            )}
+
+            <div className="payment-detail-row">
+              <span>Discount</span>
+
+              <strong>
+                - {formatCurrency(
+                  discountCents / 100
+                )}
+              </strong>
+            </div>
+
+            <div className="checkout-total">
+              <span>Amount payable</span>
+
+              <strong>
+                {formatCurrency(payable)}
+              </strong>
+            </div>
+
+          </div>
+
+          <div className="checkout-section-title">
+            <Wallet size={20} />
+            <h3>Payment method</h3>
+          </div>
+
+          <div className="payment-methods">
+
+            {paymentMethods.map((item) => (
+              <button
+                type="button"
+                key={item.id}
+                disabled={fieldsLocked}
+                className={`payment-method ${
+                  method === item.id
+                    ? "selected"
+                    : ""
+                }`}
+                onClick={() =>
+                  setMethod(item.id)
+                }
+              >
+                <item.icon size={26} />
+                <span>{item.label}</span>
+              </button>
+            ))}
+
+          </div>
+
+          {method === "cash" ? (
+            <div className="cash-payment-section">
+
+              <label className="management-field">
+                <span>Cash received (LKR)</span>
+
+                <input
+                  type="number"
+                  required
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={received}
+                  disabled={fieldsLocked}
+                  onChange={(e) =>
+                    setReceived(e.target.value)
+                  }
+                />
+              </label>
+
+              <div className="cash-quick-buttons">
+
+                <button
+                  type="button"
+                  className="management-secondary"
+                  disabled={fieldsLocked}
+                  onClick={() =>
+                    setReceived(
+                      payable.toFixed(2)
+                    )
+                  }
+                >
+                  Exact amount
+                </button>
+
+                {[1000, 2000, 5000, 10000]
+                  .filter(
+                    (amount) =>
+                      amount >= payable
+                  )
+                  .map((amount) => (
+                    <button
+                      type="button"
+                      className="management-secondary"
+                      key={amount}
+                      disabled={fieldsLocked}
+                      onClick={() =>
+                        setReceived(
+                          String(amount)
+                        )
+                      }
+                    >
+                      {formatCurrency(amount)}
+                    </button>
+                  ))}
+
+              </div>
+
+              <div className="checkout-change">
+
+                <div>
+                  <span>
+                    Change to customer
+                  </span>
+                  <small>
+                    Cash balance
+                  </small>
+                </div>
+
+                <strong>
+                  {formatCurrency(
+                    changeCents / 100
+                  )}
+                </strong>
+
+              </div>
+
+              {received !== "" &&
+                insufficientCash && (
+                  <p className="checkout-error">
+                    Insufficient cash received.
+                  </p>
+                )}
+
+            </div>
+          ) : (
+            <div className="noncash-payment">
+
+              <label className="management-field">
+
+                <span>
+                  Transaction reference
+                </span>
+
+                <input
+                  required
+                  maxLength={100}
+                  disabled={fieldsLocked}
+                  value={reference}
+                  placeholder="Enter reference number"
+                  onChange={(e) =>
+                    setReference(e.target.value)
+                  }
+                />
+
+              </label>
+
+              <p className="payment-help">
+                Verify the payment on your
+                card terminal or bank account
+                before confirming.
+              </p>
+
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="management-primary checkout-submit"
+            disabled={!canSubmit}
+          >
+            {processing ? (
+              <LoaderCircle
+                size={21}
+                className="auth-spinner"
+              />
+            ) : (
+              <CheckCircle2 size={21} />
+            )}
+
+            {processing
+              ? "Processing payment..."
+              : uncertain
+              ? "Check or retry payment"
+              : "Complete payment"}
+          </button>
+
+          <p className="payment-help">
+            Completing payment closes this
+            customer bill and releases its
+            associated dining table.
+          </p>
+
+        </form>
+
+      </ManagementDialog>
+  );
+}

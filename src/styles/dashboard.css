@@ -1,0 +1,900 @@
+/* ===================================
+   BUSINESS DASHBOARD
+=================================== */
+
+.business-dashboard {
+  width: 100%;
+  min-width: 0;
+
+  --business-green: var(--accent);
+  --business-blue: var(--info);
+  --business-yellow: var(--warning);
+  --business-red: var(--danger);
+}
+
+.business-live-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 10px 14px;
+
+  font-size: 12px;
+}
+
+.business-live-status.online {
+  background: var(--surface-success);
+  color: var(--business-green);
+}
+
+.business-live-status.offline {
+  background: var(--surface-warning);
+  color: var(--business-yellow);
+}
+
+/* ===================================
+   STATISTICS
+=================================== */
+
+.business-stats {
+  display: grid;
+
+  grid-template-columns:
+    repeat(4, minmax(0, 1fr));
+
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.business-stat {
+  padding: 18px;
+
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 18px;
+  min-width: 0;
+}
+
+.business-stat--sage { background: var(--surface-sage); }
+.business-stat--sand { background: var(--surface-sand); }
+.business-stat--clay { background: var(--surface-clay); }
+
+.business-stat--sand .business-stat-icon {
+  color: #f4d9ab;
+  background: #584b37;
+}
+
+.business-stat--clay .business-stat-icon {
+  color: #f3c6b1;
+  background: #624638;
+}
+
+.business-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.business-stat-top > span {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.business-stat-icon {
+  width: 42px;
+  height: 42px;
+
+  display: grid;
+  place-items: center;
+
+  border-radius: 10px;
+
+  background: var(--surface-sage);
+  color: var(--business-green);
+
+  flex-shrink: 0;
+}
+
+.business-stat h2 {
+  font-size: clamp(20px, 1.8vw, 29px);
+  font-weight: 700;
+  margin: 18px 0 10px;
+  letter-spacing: -0.7px;
+  overflow-wrap: anywhere;
+}
+
+.business-stat p {
+  font-size: 10px;
+  color: var(--app-muted);
+  line-height: 1.7;
+}
+
+/* ===================================
+   DASHBOARD PANELS
+=================================== */
+
+.business-panel {
+  min-width: 0;
+
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 18px;
+
+  padding: 23px;
+  margin-bottom: 20px;
+}
+
+.business-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+
+  margin-bottom: 23px;
+}
+
+.business-panel-header h2 {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.business-panel-header p {
+  font-size: 11px;
+  color: var(--app-muted);
+  margin-top: 7px;
+  line-height: 1.6;
+}
+
+.business-view-link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  color: var(--business-green);
+
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.business-view-link:hover {
+  text-decoration: underline;
+}
+
+.business-two-column {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2, minmax(0, 1fr));
+
+  gap: 20px;
+}
+
+.business-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.business-overview-details {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.business-overview-grid .business-panel { margin-bottom: 0; }
+
+.business-revenue {
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(145deg, var(--surface-raised), var(--surface-inset));
+}
+
+.business-revenue .business-chart { margin-block: auto; }
+
+/* ===================================
+   REVENUE CHART
+=================================== */
+
+.business-chart-total {
+  color: var(--business-green);
+  font-size: 27px;
+  margin-top: 15px;
+  font-weight: 700;
+}
+
+.business-period {
+  display: flex;
+  gap: 5px;
+
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+
+  border-radius: 9px;
+  padding: 4px;
+}
+
+.business-period button {
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+
+  padding: 10px 13px;
+  color: var(--app-muted);
+
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.business-period button.selected {
+  background: var(--surface-sage);
+  color: var(--business-green);
+}
+
+.business-chart {
+  width: 100%;
+  min-width: 0;
+  min-height: 280px;
+}
+
+/* ===================================
+   TABLE OCCUPANCY
+=================================== */
+
+.business-occupancy {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+
+.occupancy-ring {
+  width: 155px;
+  height: 155px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.occupancy-ring svg {
+  width: 100%;
+  height: 100%;
+}
+
+.occupancy-value,
+.business-donut-value {
+  position: absolute;
+  inset: 0;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  pointer-events: none;
+}
+
+.occupancy-value strong {
+  font-size: 29px;
+  font-weight: 700;
+}
+
+.occupancy-value span {
+  font-size: 11px;
+  color: var(--app-muted);
+  margin-top: 5px;
+}
+
+.occupancy-details {
+  flex: 1;
+}
+
+.business-detail-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  padding: 14px 0;
+  gap: 12px;
+
+  border-bottom:
+    1px solid var(--app-border);
+
+  font-size: 12px;
+}
+
+.business-detail-row:last-child {
+  border-bottom: none;
+}
+
+.business-detail-row span {
+  color: var(--app-muted);
+}
+
+/* ===================================
+   PAYMENT BREAKDOWN
+=================================== */
+
+.business-payment-breakdown {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.business-donut {
+  width: 175px;
+  height: 175px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.business-donut-value strong {
+  font-size: 26px;
+}
+
+.business-donut-value span {
+  font-size: 10px;
+  color: var(--app-muted);
+  margin-top: 4px;
+}
+
+.business-empty-ring {
+  width: 148px;
+  height: 148px;
+
+  border: 22px solid var(--border);
+  border-radius: 50%;
+
+  margin: 13px auto;
+}
+
+.business-payment-legend {
+  flex: 1;
+  min-width: 0;
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.business-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  font-size: 11px;
+}
+
+.business-legend-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.business-legend-row > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.business-legend-row strong {
+  display: block;
+  font-weight: 600;
+}
+
+.business-legend-row small {
+  display: block;
+  font-size: 10px;
+  color: var(--app-muted);
+  margin-top: 5px;
+}
+
+/* ===================================
+   TOP-SELLING PRODUCTS
+=================================== */
+
+.business-products {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.business-product {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.business-product-rank {
+  width: 35px;
+  height: 35px;
+
+  display: grid;
+  place-items: center;
+
+  background: var(--surface-inset);
+
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+
+  color: var(--app-muted);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.business-product-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.business-product-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+
+  margin-bottom: 10px;
+
+  font-size: 12px;
+}
+
+.business-product-title strong {
+  font-weight: 500;
+}
+
+.business-product-title span {
+  font-size: 10px;
+  color: var(--app-muted);
+  white-space: nowrap;
+}
+
+.business-progress {
+  height: 7px;
+  border-radius: 10px;
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+
+.business-progress > div {
+  height: 100%;
+  background: var(--business-green);
+  border-radius: inherit;
+
+  transition: width 0.35s ease;
+}
+
+/* ===================================
+   OUTSTANDING BILLS
+=================================== */
+
+.business-outstanding {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  padding: 20px;
+  border-radius: 10px;
+
+  margin-bottom: 12px;
+}
+
+.business-outstanding-icon {
+  color: var(--business-yellow);
+}
+
+.business-outstanding span {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.business-outstanding h2 {
+  font-size: 27px;
+  color: var(--business-yellow);
+}
+
+/* ===================================
+   KITCHEN OVERVIEW
+=================================== */
+
+.business-kitchen-grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(3, minmax(0, 1fr));
+
+  gap: 14px;
+}
+
+.business-kitchen-stat {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+
+  padding: 18px;
+}
+
+.business-kitchen-stat.pending svg,
+.business-kitchen-stat.pending h2 {
+  color: var(--business-yellow);
+}
+
+.business-kitchen-stat.preparing svg,
+.business-kitchen-stat.preparing h2 {
+  color: var(--business-blue);
+}
+
+.business-kitchen-stat.ready svg,
+.business-kitchen-stat.ready h2 {
+  color: var(--business-green);
+}
+
+.business-kitchen-stat span {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.business-kitchen-stat h2 {
+  font-size: 26px;
+  margin-top: 7px;
+}
+
+/* ===================================
+   INVENTORY ALERTS
+=================================== */
+
+.business-inventory-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.business-inventory-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+
+  padding: 18px;
+  border-radius: 9px;
+}
+
+.business-inventory-summary svg {
+  color: var(--business-green);
+}
+
+.business-inventory-summary span {
+  font-size: 11px;
+  color: var(--app-muted);
+}
+
+.business-inventory-summary strong {
+  font-size: 20px;
+}
+
+.business-stock-alerts {
+  display: grid;
+  min-width: 0;
+}
+
+.business-stock-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+
+  padding: 15px 0;
+
+  border-bottom:
+    1px solid var(--app-border);
+}
+
+.business-stock-row:last-child {
+  border-bottom: none;
+}
+
+.business-stock-icon {
+  width: 38px;
+  height: 38px;
+
+  display: grid;
+  place-items: center;
+
+  background: var(--surface-warning);
+  color: var(--business-yellow);
+
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.business-stock-row > div:nth-child(2) {
+  flex: 1;
+}
+
+.business-stock-row strong {
+  font-size: 12px;
+}
+
+.business-stock-row span {
+  display: block;
+  font-size: 10px;
+  color: var(--app-muted);
+  margin-top: 6px;
+}
+
+.business-stock-low {
+  color: var(--business-yellow);
+}
+
+.business-stock-out {
+  color: var(--business-red);
+}
+
+/* ===================================
+   RECENT TRANSACTIONS
+=================================== */
+
+.business-transactions-wrapper {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.business-transactions {
+  width: 100%;
+  min-width: 700px;
+  border-collapse: collapse;
+}
+
+.business-transactions th {
+  padding: 15px 12px;
+  text-align: left;
+
+  color: var(--app-muted);
+  font-size: 10px;
+  font-weight: 500;
+
+  text-transform: uppercase;
+
+  border-bottom:
+    1px solid var(--app-border);
+}
+
+.business-transactions td {
+  padding: 18px 12px;
+  font-size: 11px;
+
+  border-bottom:
+    1px solid var(--app-border);
+}
+
+.business-transactions tr:last-child td {
+  border-bottom: none;
+}
+
+.business-method {
+  text-transform: capitalize;
+
+  background: var(--surface-sage);
+  color: var(--business-green);
+
+  padding: 5px 9px;
+  border-radius: 5px;
+}
+
+.business-paid {
+  color: var(--business-green);
+  font-weight: 700;
+}
+
+/* ===================================
+   EMPTY AND CONNECTION STATES
+=================================== */
+
+.business-empty {
+  min-height: 150px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  gap: 13px;
+
+  text-align: center;
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.business-notice,
+.business-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+
+  padding: 15px;
+  margin: 16px 0;
+
+  border-radius: 9px;
+
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.business-notice {
+  background: var(--surface-warning);
+  color: var(--business-yellow);
+  border: 1px solid var(--border-warning);
+}
+
+.business-error {
+  background: var(--surface-danger);
+  color: var(--business-red);
+  border: 1px solid #704343;
+}
+
+.business-error p {
+  margin-top: 7px;
+  overflow-wrap: anywhere;
+}
+
+.business-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+
+  font-size: 10px;
+  color: var(--app-muted);
+
+  padding: 10px 0;
+}
+
+/* ===================================
+   RESPONSIVE DESIGN
+=================================== */
+
+@media (max-width: 1120px) {
+  .business-stats {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+
+  .business-payment-breakdown {
+    flex-direction: column;
+  }
+
+  .business-payment-legend {
+    width: 100%;
+  }
+}
+
+@media (max-width: 1000px) {
+  .business-overview-grid { grid-template-columns: minmax(0, 1fr); }
+
+  .business-two-column {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .business-payment-breakdown {
+    flex-direction: row;
+  }
+}
+
+@media (min-width: 1001px) and (max-width: 1450px) {
+  .business-overview-details .business-payment-breakdown { flex-wrap: wrap; }
+  .business-overview-details .business-payment-legend { width: 100%; }
+}
+
+@media (max-width: 600px) {
+  .business-stats {
+    gap: 10px;
+  }
+
+  .business-stat {
+    padding: 14px;
+  }
+
+  .business-stat h2 {
+    font-size: 19px;
+  }
+
+  .business-stat-top {
+    align-items: flex-start;
+  }
+
+  .business-stat-top > span {
+    font-size: 10px;
+  }
+
+  .business-stat-icon {
+    width: 31px;
+    height: 31px;
+  }
+
+  .business-stat-icon svg {
+    width: 17px;
+  }
+
+  .business-stat p {
+    font-size: 9px;
+  }
+
+  .business-panel {
+    padding: 16px;
+    margin-bottom: 15px;
+  }
+
+  .business-panel-header {
+    flex-wrap: wrap;
+  }
+
+  .business-chart-total {
+    font-size: 23px;
+  }
+
+  .business-period {
+    width: 100%;
+  }
+
+  .business-period button {
+    flex: 1;
+  }
+
+  .business-occupancy {
+    gap: 15px;
+  }
+
+  .occupancy-ring {
+    width: 120px;
+    height: 120px;
+  }
+
+  .occupancy-value strong {
+    font-size: 22px;
+  }
+
+  .business-payment-breakdown {
+    flex-direction: column;
+  }
+
+  .business-kitchen-grid {
+    gap: 8px;
+  }
+
+  .business-kitchen-stat {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+
+    padding: 12px;
+  }
+
+  .business-kitchen-stat h2 {
+    font-size: 23px;
+  }
+
+  .business-inventory-summary strong {
+    font-size: 16px;
+  }
+
+  .business-stock-row strong {
+    font-size: 11px;
+  }
+
+  .business-footer {
+    flex-direction: column;
+    align-items: center;
+  }
+}

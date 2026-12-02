@@ -1,0 +1,385 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profileExists() {
+      return signedIn()
+        && exists(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        );
+    }
+
+    function userProfile() {
+      return get(
+        /databases/$(database)/documents/users/$(request.auth.uid)
+      ).data;
+    }
+
+    function isStaffAuthenticated() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider == "password"
+        && request.auth.token.email is string;
+    }
+
+    function isActive() {
+      return profileExists()
+        && isStaffAuthenticated()
+        && userProfile().active == true
+        && userProfile().username is string
+        && userProfile().username.matches('^[a-z0-9._-]{3,30}$')
+        && request.auth.token.email
+          == userProfile().username + "@neezpos.example"
+        && userProfile().role in [
+          "admin",
+          "cashier",
+          "kitchen"
+        ];
+    }
+
+    function belongsToRestaurant(restaurantId) {
+      return isActive()
+        && userProfile().restaurantId == restaurantId;
+    }
+
+    function isAdmin(restaurantId) {
+      return belongsToRestaurant(restaurantId)
+        && userProfile().role == "admin";
+    }
+
+    function validCategory(data) {
+      return data.keys().hasAll([
+          "name",
+          "description",
+          "active",
+          "archived",
+          "createdAt",
+          "updatedAt"
+        ])
+        && data.keys().hasOnly([
+          "name",
+          "description",
+          "active",
+          "archived",
+          "createdAt",
+          "updatedAt"
+        ])
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 100
+        && data.description is string
+        && data.description.size() <= 500
+        && data.active is bool
+        && data.archived is bool
+        && (!data.archived || !data.active)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function validVariant(variant, expectedName) {
+      return variant is map
+        && variant.keys().hasOnly(["name", "price", "enabled"])
+        && variant.name == expectedName
+        && variant.price is number
+        && variant.price >= 0
+        && variant.price <= 1000000
+        && variant.enabled is bool;
+    }
+
+    function validProduct(data) {
+      return data.keys().hasAll([
+          "name",
+          "categoryId",
+          "description",
+          "imageUrl",
+          "variants",
+          "available",
+          "archived",
+          "createdAt",
+          "updatedAt"
+        ])
+        && data.keys().hasOnly([
+          "name",
+          "categoryId",
+          "description",
+          "imageUrl",
+          "variants",
+          "available",
+          "archived",
+          "createdAt",
+          "updatedAt"
+        ])
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 100
+        && data.categoryId is string
+        && data.categoryId.size() <= 1500
+        && data.categoryId.matches('^[^/]+$')
+        && data.description is string
+        && data.description.size() <= 500
+        && data.imageUrl is string
+        && data.imageUrl.size() <= 200000
+        && (data.imageUrl == "" || data.imageUrl.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'))
+        && data.available is bool
+        && data.archived is bool
+        && (!data.archived || !data.available)
+        && data.variants is list
+        && data.variants.size() == 3
+        && validVariant(data.variants[0], "Normal")
+        && validVariant(data.variants[1], "Medium")
+        && validVariant(data.variants[2], "Large")
+        && (
+          data.variants[0].enabled ||
+          data.variants[1].enabled ||
+          data.variants[2].enabled
+        )
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function activeCategory(restaurantId, categoryId) {
+      let category = get(/databases/$(database)/documents/restaurants/$(restaurantId)/categories/$(categoryId)).data;
+      return category.active == true && category.archived == false;
+    }
+
+    match /users/{userId} {
+
+      allow get: if isStaffAuthenticated()
+        && request.auth.uid == userId;
+
+      allow list: if false;
+
+      allow create, update, delete: if false;
+    }
+
+    match /restaurants/{restaurantId} {
+
+      allow get: if belongsToRestaurant(restaurantId);
+
+      allow list, delete: if false;
+
+      allow create: if isAdmin(restaurantId)
+        && request.resource.data.keys().hasOnly([
+          "name", "currency", "timezone", "active", "totalTables", "createdBy", "createdAt"
+        ])
+        && request.resource.data.name == "Rajainawa Restaurant"
+        && request.resource.data.currency == "LKR"
+        && request.resource.data.timezone == "Asia/Colombo"
+        && request.resource.data.active == true
+        && request.resource.data.totalTables == 15
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin(restaurantId)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.diff(resource.data)
+          .affectedKeys()
+          .hasOnly(["name"]);
+
+      match /settings/general {
+        allow get: if belongsToRestaurant(restaurantId);
+
+        allow create: if isAdmin(restaurantId)
+          && validInitialSettings(request.resource.data);
+
+        allow update: if isAdmin(restaurantId)
+          && resource.data.get("initialized", false) != true
+          && request.resource.data.initialized == true
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["initialized", "updatedAt"]);
+      }
+
+      match /settings/receipt {
+        allow get: if belongsToRestaurant(restaurantId)
+          && userProfile().role in ["admin", "cashier"];
+        allow create, update: if isAdmin(restaurantId)
+          && validReceiptSettings(request.resource.data);
+      }
+
+      match /tables/{tableId} {
+        allow read: if belongsToRestaurant(restaurantId);
+        allow create: if isAdmin(restaurantId) && (
+          (tablesInitialized(restaurantId) && validManagedTable(request.resource.data, restaurantId, tableId))
+          || (!tablesInitialized(restaurantId)
+            && getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/settings/general).data.initialized == true
+            && validInitialTable(request.resource.data, restaurantId, tableId))
+        );
+        allow update: if isAdmin(restaurantId) && tablesInitialized(restaurantId)
+          && validTableUpdate(resource.data, request.resource.data);
+        allow delete: if false;
+      }
+
+      match /orders/{orderId} {
+        allow read: if belongsToRestaurant(restaurantId)
+          && userProfile().role in ["admin", "cashier"];
+      }
+
+      match /kitchenTickets/{ticketId} {
+        allow read: if belongsToRestaurant(restaurantId);
+      }
+
+      match /payments/{paymentId} {
+        allow read: if belongsToRestaurant(restaurantId)
+          && userProfile().role in ["admin", "cashier"];
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /cashClosings/{closingId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /dailySales/{dateId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /activityLogs/{logId} {
+        allow read: if isAdmin(restaurantId) && userProfile().get("isSuperAdmin", false) == true;
+      }
+
+      match /inventory/{ingredientId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /recipes/{productId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /stockMovements/{movementId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /categories/{categoryId} {
+
+        allow read: if belongsToRestaurant(restaurantId);
+
+        allow create, update: if isAdmin(restaurantId)
+          && validCategory(request.resource.data);
+
+        allow delete: if false;
+      }
+
+      match /products/{productId} {
+
+        allow read: if belongsToRestaurant(restaurantId);
+
+        allow create: if isAdmin(restaurantId)
+          && validProduct(request.resource.data)
+          && activeCategory(restaurantId, request.resource.data.categoryId);
+
+        allow update: if isAdmin(restaurantId)
+          && validProduct(request.resource.data)
+          && (
+            (
+              request.resource.data.categoryId == resource.data.categoryId
+              && (!request.resource.data.available || resource.data.available)
+            )
+            || activeCategory(restaurantId, request.resource.data.categoryId)
+          );
+
+        allow delete: if false;
+      }
+    }
+
+    function validReceiptSettings(data) {
+      return data.keys().hasOnly([
+          "restaurantName", "address", "phone", "logoUrl", "showLogo", "paperWidth", "footer", "updatedAt"
+        ])
+        && data.restaurantName is string
+        && data.restaurantName.size() > 0 && data.restaurantName.size() <= 100
+        && data.address is string && data.address.size() <= 300
+        && data.phone is string && data.phone.size() <= 50
+        && data.footer is string && data.footer.size() <= 300
+        && data.logoUrl is string && data.logoUrl.size() <= 81920
+        && (data.logoUrl == "" || data.logoUrl.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'))
+        && data.showLogo is bool && (!data.showLogo || data.logoUrl != "")
+        && data.paperWidth in [58, 80]
+        && data.updatedAt == request.time;
+    }
+
+    function validInitialSettings(data) {
+      return data.keys().hasOnly([
+          "restaurantName", "currency", "currencySymbol", "timezone", "totalTables",
+          "taxEnabled", "taxPercentage", "serviceChargeEnabled", "serviceChargePercentage",
+          "receiptPrefix", "initialized", "schemaVersion", "createdBy", "createdAt", "updatedAt"
+        ])
+        && data.restaurantName is string && data.restaurantName.size() > 0
+        && data.currency is string && data.currency.size() > 0
+        && data.currencySymbol is string && data.currencySymbol.size() > 0
+        && data.timezone is string && data.timezone.size() > 0
+        && data.totalTables == 15
+        && data.taxEnabled == false && data.taxPercentage == 0
+        && data.serviceChargeEnabled == false && data.serviceChargePercentage == 0
+        && data.receiptPrefix == "RAJ"
+        && data.initialized == true && data.schemaVersion == 1
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function validInitialTable(data, restaurantId, tableId) {
+      let ids = [
+        "table_01", "table_02", "table_03", "table_04", "table_05",
+        "table_06", "table_07", "table_08", "table_09", "table_10",
+        "table_11", "table_12", "table_13", "table_14", "table_15"
+      ];
+      return data.keys().hasOnly([
+          "id", "name", "tableNumber", "restaurantId", "capacity", "area",
+          "status", "activeOrderId", "active", "createdAt", "updatedAt"
+        ])
+        && data.tableNumber is int && data.tableNumber >= 1 && data.tableNumber <= ids.size()
+        && ids[data.tableNumber - 1] == tableId
+        && data.id == tableId && data.restaurantId == restaurantId
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.capacity == 4 && data.area == "Ground Floor"
+        && data.status == "available" && data.activeOrderId == null && data.active == true
+        && data.createdAt == request.time && data.updatedAt == request.time;
+    }
+
+    function tablesInitialized(restaurantId) {
+      let settings = /databases/$(database)/documents/restaurants/$(restaurantId)/settings/general;
+      return exists(settings) && get(settings).data.get("initialized", false) == true;
+    }
+
+    function validManagedTable(data, restaurantId, id) {
+      return data.keys().hasOnly([
+          "id", "restaurantId", "tableNumber", "name", "capacity", "area", "active",
+          "status", "activeOrderId", "createdAt", "updatedAt", "creationKey", "creationHash"
+        ])
+        && data.id == id && data.restaurantId == restaurantId
+        && data.tableNumber is int && data.tableNumber >= 1 && data.tableNumber <= 100
+        && id == (data.tableNumber < 10 ? "table_0" : "table_") + string(data.tableNumber)
+        && validManagedTableDetails(data)
+        && data.active == true && data.status == "available" && data.activeOrderId == null
+        && data.createdAt == request.time && data.updatedAt == request.time
+        && ((!data.keys().hasAny(["creationKey", "creationHash"]))
+          || (data.creationKey is string && data.creationKey.matches("^[0-9a-f]{64}$")
+            && data.creationHash is string && data.creationHash.matches("^[0-9a-f]{64}$")));
+    }
+
+    function validManagedTableDetails(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() <= 60
+        && data.area is string && data.area.size() > 0 && data.area.size() <= 80
+        && data.capacity is int && data.capacity >= 1 && data.capacity <= 100;
+    }
+
+    function validTableUpdate(before, after) {
+      let changed = after.diff(before).affectedKeys();
+      return after.updatedAt == request.time && (
+        (changed.hasOnly(["name", "capacity", "area", "updatedAt"]) && validManagedTableDetails(after))
+        || (changed.hasOnly(["active", "updatedAt"]) && after.active is bool
+          && (after.active || (before.status == "available" && before.get("activeOrderId", null) == null)))
+      );
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

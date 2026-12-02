@@ -1,0 +1,14 @@
+.sync-toolbar, .sync-list li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.sync-toolbar { justify-content: space-between; }
+.sync-list { list-style: none; margin-top: 14px; }
+.sync-list li { padding: 12px 0; border-top: 1px solid var(--app-border); }
+.sync-list li > div { flex: 1 1 180px; overflow-wrap: anywhere; }
+.sync-list li p { color: var(--app-muted); }
+.sync-status { padding: 5px 9px; border-radius: 8px; background: var(--surface-warning); color: var(--warning); }
+.sync-status.synced { background: var(--surface-success); color: var(--app-accent); }
+.sync-status.conflict { background: var(--surface-danger); color: var(--danger); }

@@ -1,0 +1,47 @@
+.database-setup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 20px;
+  margin-bottom: 20px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
+}
+
+.database-setup > svg { color: var(--app-accent); }
+.database-setup > div { flex: 1 1 220px; }
+.database-setup h2 { font-size: 18px; }
+.database-setup p { color: var(--app-muted); }
+.database-setup button {
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--app-accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+
+.database-notice, .database-error {
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: #362e22;
+  color: var(--warning);
+}
+
+.database-setup .database-error { margin: 8px 0 0; color: var(--danger); background: var(--surface-danger); }
+
+.restaurant-table.available { border-color: #3d5443; background: #1a251d; }
+.restaurant-table.occupied { border-color: var(--border-warning); background: var(--surface-warning); }
+.restaurant-table.reserved { border-color: #435a75; background: #242f3c; }
+.restaurant-table.selected { border-color: var(--app-accent); }
+.restaurant-table .table-status {
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: capitalize;
+}
+.restaurant-table .table-status.available { background: var(--surface-success); color: var(--accent); }
+.restaurant-table .table-status.occupied { background: var(--surface-sand); color: var(--warning); }
+.restaurant-table .table-status.reserved { background: var(--surface-info); color: #a4ccf7; }

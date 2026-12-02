@@ -1,0 +1,229 @@
+/* =================================
+   RECEIPT PRINTING SYSTEM
+================================= */
+
+.receipt-modal {
+  --app-accent: var(--accent);
+  --app-text: var(--text-primary);
+  --app-muted: var(--text-muted);
+  --app-border: var(--border);
+  --app-surface: var(--surface);
+
+  max-width: 570px;
+  color: var(--app-text);
+}
+
+.receipt-modal-content {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* =================================
+   PAPER SIZE SELECTION
+================================= */
+
+.receipt-paper-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.receipt-paper-option {
+  min-height: 105px;
+  padding: 15px;
+
+  border: 1px solid var(--app-border);
+  border-radius: 11px;
+
+  background: var(--surface-inset);
+  color: var(--app-muted);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  transition: 0.2s ease;
+}
+
+.receipt-paper-option strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.receipt-paper-option span {
+  font-size: 10px;
+}
+
+.receipt-paper-option:hover {
+  border-color: var(--app-accent);
+}
+
+.receipt-paper-option.selected {
+  background: var(--surface-sage);
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+}
+
+/* =================================
+   RECEIPT PREVIEW
+================================= */
+
+.receipt-preview {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+
+  background: #c9ceca;
+  border: 1px solid #aeb7b0;
+
+  border-radius: 12px;
+  padding: 22px 12px;
+
+  min-height: 320px;
+  overflow-x: auto;
+}
+
+.receipt-preview iframe {
+  max-width: 100%;
+  height: 600px;
+  border: none;
+  background: #ffffff;
+
+  box-shadow:
+    0 5px 18px rgba(0, 0, 0, 0.15);
+}
+
+.receipt-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 12px;
+}
+
+.receipt-modal-actions button {
+  min-height: 46px;
+}
+
+.receipt-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 15px;
+  border-top: 1px solid var(--app-border);
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.receipt-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  padding: 13px;
+  background: var(--surface-warning);
+  border: 1px solid var(--border-warning);
+  color: var(--warning);
+  border-radius: 9px;
+
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.receipt-notice svg {
+  flex-shrink: 0;
+}
+
+/* =================================
+   RESTAURANT SETTINGS
+================================= */
+
+.receipt-settings-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.3fr) minmax(0, 1fr);
+
+  align-items: start;
+  gap: 24px;
+}
+
+.receipt-settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding-top: 22px;
+}
+
+.receipt-settings-fields
+.management-primary {
+  min-height: 46px;
+}
+
+.receipt-settings-preview {
+  position: sticky;
+  top: 100px;
+}
+
+.receipt-settings-preview
+.receipt-preview {
+  margin-top: 20px;
+}
+
+.receipt-settings-preview
+.receipt-preview iframe {
+  height: 650px;
+}
+
+.payment-success .management-secondary {
+  width: 100%;
+  min-height: 46px;
+}
+
+.receipt-history-action {
+  margin-top: 6px;
+}
+
+/* =================================
+   RESPONSIVE
+================================= */
+
+@media (max-width: 1000px) {
+  .receipt-settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .receipt-settings-preview {
+    position: static;
+  }
+}
+
+@media (max-width: 600px) {
+  .receipt-modal-content {
+    padding: 16px;
+    gap: 15px;
+  }
+
+  .receipt-preview {
+    padding: 15px 8px;
+  }
+
+  .receipt-paper-option {
+    min-height: 85px;
+  }
+
+  .receipt-paper-options {
+    gap: 8px;
+  }
+
+  .receipt-settings-grid {
+    gap: 0;
+  }
+
+  .receipt-preview iframe {
+    height: 520px;
+  }
+}

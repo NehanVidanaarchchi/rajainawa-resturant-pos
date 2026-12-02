@@ -1,0 +1,84 @@
+﻿.table-config,
+.table-editor {
+  display: grid;
+  gap: 14px;
+}
+
+.table-config {
+  grid-template-columns: minmax(110px, 185px) max-content;
+  align-items: end;
+  margin-top: 16px;
+}
+
+.table-editor {
+  border: 0;
+  min-width: 0;
+  padding: 16px 20px;
+}
+
+.table-presets,
+.table-preview,
+.manage-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-presets { grid-column: 1 / -1; }
+
+.table-presets [aria-pressed="true"],
+.manage-table-status[data-status="Available"] {
+  background: var(--surface-sage);
+  color: var(--app-accent);
+}
+
+.table-presets [aria-pressed="true"] { border-color: var(--border-success); }
+
+.manage-table-status:is([data-status="Occupied"], [data-status="Reserved"]) {
+  background: var(--surface-sand);
+  color: var(--warning);
+}
+
+.manage-table-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 194px), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.manage-table-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background: var(--surface-inset);
+  overflow-wrap: anywhere;
+}
+
+.manage-table-card p { color: var(--app-muted); }
+
+.manage-table-status,
+.table-preview li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.table-preview {
+  margin-top: 14px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .table-config { grid-template-columns: 1fr; }
+}

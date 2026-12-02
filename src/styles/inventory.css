@@ -1,0 +1,209 @@
+/* =================================
+   INVENTORY MANAGEMENT
+================================= */
+
+.inventory-table {
+  min-width: 900px;
+}
+
+.inventory-stat-value {
+  font-size: 24px !important;
+}
+
+.inventory-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.inventory-name svg {
+  color: var(--app-accent);
+}
+
+.inventory-name strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.inventory-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.inventory-status.available {
+  background: var(--surface-success);
+  color: var(--accent);
+}
+
+.inventory-status.low {
+  background: var(--surface-sand);
+  color: var(--warning);
+}
+
+.inventory-status.out {
+  background: var(--surface-danger);
+  color: var(--danger);
+}
+
+.inventory-current-stock {
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.inventory-current-stock span {
+  color: var(--app-muted);
+  font-size: 12px;
+}
+
+.inventory-current-stock h2 {
+  color: var(--app-accent);
+  font-size: 26px;
+  margin-top: 9px;
+}
+
+/* =================================
+   RECIPE MANAGEMENT
+================================= */
+
+.recipe-product-heading {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+  margin-bottom: 20px;
+
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+}
+
+.recipe-product-heading img {
+  width: 90px;
+  height: 90px;
+  object-fit: cover;
+  border-radius: 9px;
+}
+
+.recipe-product-heading h2 {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.recipe-product-heading p {
+  font-size: 12px;
+  color: var(--app-muted);
+  margin-top: 7px;
+}
+
+.recipe-ingredient-row {
+  display: grid;
+
+  grid-template-columns:
+    minmax(0, 1fr) 180px 38px;
+
+  align-items: end;
+  gap: 14px;
+
+  padding: 16px;
+  margin-top: 12px;
+
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+}
+
+.recipe-ingredient-row
+.inventory-icon-button {
+  height: 43px;
+  width: 38px;
+}
+
+.inventory-icon-button.danger {
+  color: var(--danger);
+}
+
+.inventory-icon-button.danger:hover:not(:disabled) {
+  background: var(--surface-danger);
+  border-color: var(--border-danger);
+}
+
+/* =================================
+   MOVEMENT HISTORY
+================================= */
+
+.stock-positive {
+  color: var(--accent);
+}
+
+.stock-negative {
+  color: var(--danger);
+}
+
+.movement-type {
+  display: inline-flex;
+  text-transform: capitalize;
+  background: var(--surface-raised);
+  color: var(--app-accent);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+/* =================================
+   RESPONSIVE
+================================= */
+
+@media (max-width: 600px) {
+  .recipe-ingredient-row {
+    grid-template-columns:
+      minmax(0, 1fr) 38px;
+  }
+
+  .recipe-ingredient-row
+  .management-field:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .recipe-product-heading img {
+    width: 65px;
+    height: 65px;
+  }
+
+  .recipe-product-heading h2 {
+    font-size: 17px;
+  }
+
+  .inventory-stat-value {
+    font-size: 19px !important;
+  }
+
+  .recipe-product-heading {
+    padding: 14px;
+  }
+}
+.inventory-form {
+  display: grid;
+  gap: 15px;
+  padding-top: 18px;
+}
+
+.inventory-form > :not(.management-modal-footer) {
+  margin-inline: 20px;
+}
+
+.inventory-icon-button {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--app-border);
+  background: var(--app-bg);
+  color: var(--app-text);
+  border-radius: 8px;
+}
+

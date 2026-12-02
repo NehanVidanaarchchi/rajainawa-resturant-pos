@@ -1,0 +1,180 @@
+/* ==============================
+   ACTIVE ORDER MANAGEMENT
+============================== */
+
+.active-order {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.active-order-tickets {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 0;
+}
+
+.active-ticket {
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  border-radius: 11px;
+  padding: 16px;
+}
+
+.active-ticket-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.active-ticket-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.active-ticket-title svg {
+  color: var(--app-accent);
+}
+
+.order-status {
+  display: inline-flex;
+  padding: 5px 10px;
+  border-radius: 6px;
+  text-transform: capitalize;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.order-status.pending {
+  background: var(--surface-sand);
+  color: var(--warning);
+}
+
+.order-status.preparing {
+  background: var(--surface-info);
+  color: var(--info);
+}
+
+.order-status.ready,
+.order-status.served,
+.order-status.completed {
+  background: var(--surface-success);
+  color: var(--accent);
+}
+
+.order-status.cancelled {
+  background: var(--surface-danger);
+  color: var(--danger);
+}
+
+.active-order-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 0;
+  border-bottom: 1px dashed var(--app-border);
+  font-size: 12px;
+}
+
+.active-order-quantity {
+  min-width: 35px;
+  padding: 8px;
+  border-radius: 7px;
+  background: var(--surface-sage);
+  color: var(--accent);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.active-order-name {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.active-order-name span {
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
+.active-ticket .management-primary {
+  margin-top: 15px;
+  width: 100%;
+}
+
+.active-served {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--app-accent);
+  background: var(--surface-success);
+  padding: 10px;
+  margin-top: 14px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.active-bill-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  border-top: 1px solid var(--app-border);
+  padding-top: 20px;
+}
+
+.active-bill-total span {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.active-bill-total p {
+  font-size: 11px;
+  color: var(--app-muted);
+  margin-top: 5px;
+}
+
+.active-bill-total h2 {
+  color: var(--app-accent);
+  font-size: 23px;
+}
+
+.order-migration-text {
+  font-size: 12px;
+  color: var(--app-muted);
+  margin: 12px 0 18px;
+}
+
+.order-details-modal {
+  max-width: 720px;
+}
+
+.order-details-content {
+  padding: 20px;
+}
+
+.order-details-content .dashboard-panel {
+  margin-bottom: 0;
+}
+
+@media (max-width: 600px) {
+  .active-order-line {
+    gap: 8px;
+  }
+
+  .active-bill-total h2 {
+    font-size: 19px;
+  }
+
+  .order-details-content {
+    padding: 10px;
+  }
+}

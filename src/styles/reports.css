@@ -1,0 +1,308 @@
+/* ==================================
+   FINANCIAL REPORTS
+================================== */
+
+.reports-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.report-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.report-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 22px 0;
+}
+
+.report-stat {
+  min-width: 0;
+}
+
+.report-stat h2 {
+  font-size: clamp(19px, 2vw, 27px);
+  overflow-wrap: anywhere;
+}
+
+.report-stat:last-child h2 {
+  color: var(--app-accent);
+}
+
+.report-summary {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.report-summary article > span {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.report-summary h2 {
+  margin-top: 12px;
+  font-size: 25px;
+  overflow-wrap: anywhere;
+}
+
+/* ==================================
+   REPORT FILTERS
+================================== */
+
+.report-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.report-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.report-periods button {
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  color: var(--app-muted);
+  font-size: 12px;
+  padding: 11px 18px;
+}
+
+.report-periods button.selected {
+  background: var(--surface-sage);
+  border-color: var(--app-accent);
+  color: var(--app-accent);
+}
+
+.report-date-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.report-date-fields input,
+.report-fieldset input[type="date"] {
+  color-scheme: dark;
+}
+
+.report-chart {
+  width: 100%;
+  min-width: 0;
+  min-height: 300px;
+  padding-top: 20px;
+}
+
+.report-accounting-note {
+  background: var(--surface-warning);
+  color: var(--warning);
+  border: 1px solid var(--border-warning);
+  border-radius: 9px;
+  padding: 14px;
+  font-size: 12px;
+  line-height: 1.7;
+  margin-bottom: 20px;
+}
+
+/* ==================================
+   EXPENSE MANAGEMENT
+================================== */
+
+.report-fieldset {
+  min-width: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.report-fieldset:disabled {
+  opacity: 0.7;
+}
+
+/* ==================================
+   CASH CLOSING
+================================== */
+
+.cash-summary {
+  background: var(--surface-inset);
+  border: 1px solid var(--app-border);
+  padding: 20px;
+  border-radius: 11px;
+}
+
+.cash-summary span {
+  font-size: 12px;
+  color: var(--app-muted);
+}
+
+.cash-summary h2 {
+  color: var(--app-accent);
+  font-size: 29px;
+  margin-top: 12px;
+}
+
+.cash-summary p {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--app-muted);
+  margin-top: 10px;
+}
+
+.report-value-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 16px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.report-value-row span {
+  color: var(--app-muted);
+}
+
+.cash-closed-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--app-accent);
+  padding-bottom: 15px;
+}
+
+.report-positive {
+  color: var(--accent);
+}
+
+.report-negative {
+  color: var(--danger);
+}
+
+/* ==================================
+   MOBILE RESPONSIVE
+================================== */
+
+@media (max-width: 1000px) {
+  .report-stats {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .report-stats,
+  .report-summary {
+    gap: 9px;
+  }
+
+  .report-stat {
+    padding: 14px;
+  }
+
+  .report-stat h2,
+  .report-summary h2 {
+    font-size: 19px;
+  }
+
+  .report-actions {
+    width: 100%;
+  }
+
+  .report-actions button {
+    flex: 1;
+  }
+
+  .report-periods button {
+    padding: 10px 12px;
+    font-size: 11px;
+  }
+
+  .report-date-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .report-value-row {
+    font-size: 12px;
+  }
+}
+
+/* ==================================
+   PRINTABLE REPORT
+================================== */
+
+.expense-form {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body:has(.reports-page) :is(.app-sidebar, .app-topbar, .offline-banner, .sidebar-overlay) {
+    display: none !important;
+  }
+
+  .app-shell:has(.reports-page) :is(.app-main, .app-content) {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .app-shell:has(.reports-page) { padding: 0; }
+
+  .reports-page {
+    width: 100%;
+    color: #111 !important;
+    background: white !important;
+  }
+
+  .reports-page .report-actions,
+  .reports-page .report-filters {
+    display: none !important;
+  }
+
+  .reports-page .dashboard-panel,
+  .reports-page .dashboard-stat {
+    background: white !important;
+    color: #111 !important;
+    border: 1px solid #ccc !important;
+    box-shadow: none !important;
+  }
+
+  .reports-page h1,
+  .reports-page h2,
+  .reports-page p,
+  .reports-page span,
+  .reports-page td,
+  .reports-page th {
+    color: #111 !important;
+  }
+
+  .reports-page .report-stat,
+  .reports-page tr,
+  .reports-page .report-chart {
+    break-inside: avoid;
+  }
+
+  .reports-page .management-table-wrapper {
+    overflow: visible;
+  }
+
+  .reports-page .management-table {
+    min-width: 0;
+    width: 100%;
+  }
+}

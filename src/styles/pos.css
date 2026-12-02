@@ -1,0 +1,481 @@
+/* =================================
+   POS WORKSPACE
+================================= */
+
+.pos-page {
+  width: 100%;
+  min-width: 0;
+}
+
+.pos-workspace {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 14px;
+}
+
+.pos-menu {
+  min-width: 0;
+}
+
+/* =================================
+   SEARCH
+================================= */
+
+.pos-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 14px;
+  color: var(--app-muted);
+}
+
+.pos-search input {
+  width: 100%;
+  padding: 15px 0;
+  background: transparent;
+  color: var(--app-text);
+  border: none;
+  outline: none;
+  font-size: 13px;
+}
+
+.pos-search:focus-within {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+
+.pos-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.pos-categories button {
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  background: var(--app-surface);
+  color: var(--app-muted);
+  padding: 11px 17px;
+  font-size: 12px;
+  font-weight: 500;
+  transition: 0.2s ease;
+}
+
+.pos-categories button:hover {
+  border-color: var(--app-accent);
+}
+
+.pos-categories button.selected {
+  background: var(--surface-sage);
+  color: var(--app-accent);
+  border-color: var(--app-accent);
+}
+
+/* =================================
+   FOOD PRODUCTS
+================================= */
+
+.pos-product-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fill, minmax(160px, 1fr));
+  gap: 15px;
+}
+
+.pos-food-card {
+  width: 100%;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 17px;
+  color: var(--app-text);
+  text-align: left;
+  overflow: hidden;
+  padding: 0;
+  transition: 0.2s ease;
+}
+
+.pos-food-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  border-color: var(--app-accent);
+  box-shadow: 0 8px 22px #0003;
+}
+
+.pos-food-card:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pos-food-image {
+  height: 145px;
+  background: var(--surface-inset);
+  display: grid;
+  place-items: center;
+  color: var(--app-muted);
+}
+
+.pos-food-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pos-food-content {
+  padding: 15px;
+}
+
+.pos-food-content h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.pos-food-content span {
+  color: var(--app-accent);
+  font-size: 12px;
+}
+
+/* =================================
+   ORDER CART
+================================= */
+
+.pos-cart {
+  position: sticky;
+  top: 100px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.pos-cart-header {
+  padding: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.pos-cart-header h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pos-cart-header p {
+  font-size: 12px;
+  color: var(--app-muted);
+  margin-top: 5px;
+}
+
+.pos-cart-header svg {
+  color: var(--app-accent);
+}
+
+.pos-cart > .management-notice {
+  margin: 15px;
+}
+
+.pos-cart-items {
+  padding: 0 20px;
+  min-height: 200px;
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+.pos-cart-item {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.pos-cart-item:last-child {
+  border-bottom: none;
+}
+
+.pos-cart-item-top,
+.pos-cart-item-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pos-cart-item-top {
+  margin-bottom: 14px;
+}
+
+.pos-cart-item-top h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pos-cart-item-top p {
+  font-size: 11px;
+  color: var(--app-muted);
+  margin-top: 5px;
+}
+
+.pos-cart-item-bottom > strong {
+  color: var(--app-accent);
+  font-size: 13px;
+}
+
+.pos-remove {
+  border: none;
+  background: transparent;
+  color: #e79c9c;
+  padding: 5px;
+}
+
+.pos-remove:hover {
+  color: #ffbaba;
+}
+
+/* =================================
+   QUANTITY CONTROLS
+================================= */
+
+.pos-quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.pos-quantity button {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-inset);
+  color: var(--app-accent);
+  border: none;
+}
+
+.pos-quantity button:hover:not(:disabled) {
+  background: var(--surface-sage);
+}
+
+.pos-quantity button:disabled {
+  opacity: 0.4;
+}
+
+.pos-quantity span {
+  min-width: 18px;
+  font-size: 13px;
+  text-align: center;
+}
+
+/* =================================
+   ORDER TOTAL
+================================= */
+
+.pos-cart-summary {
+  border-top: 1px solid var(--app-border);
+  padding: 20px;
+  background: #1c261f;
+}
+
+.pos-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 0;
+  font-size: 12px;
+}
+
+.pos-summary-row span {
+  color: var(--app-muted);
+}
+
+.pos-total-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--app-border);
+  margin-top: 12px;
+  padding: 20px 0;
+}
+
+.pos-total-row span {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pos-total-row strong {
+  font-size: 23px;
+  color: var(--app-accent);
+}
+
+.pos-full-button {
+  width: 100%;
+  min-height: 46px;
+}
+
+.pos-cart-summary .pos-full-button {
+  margin-top: 9px;
+}
+
+.pos-offline-message {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--warning);
+  margin-bottom: 10px;
+}
+
+/* =================================
+   PRODUCT MODAL
+================================= */
+
+.pos-product-modal {
+  max-width: 480px;
+}
+
+.pos-modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+}
+
+.pos-modal-image {
+  height: 190px;
+  background: var(--surface-inset);
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  color: var(--app-muted);
+}
+
+.pos-modal-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pos-description {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--app-muted);
+}
+
+.pos-modal-content h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pos-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pos-variant {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 9px;
+  background: var(--surface-inset);
+  color: var(--app-text);
+  font-size: 13px;
+}
+
+.pos-variant.selected {
+  border-color: var(--app-accent);
+  background: var(--surface-sage);
+  color: var(--app-accent);
+}
+
+.pos-quantity-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 5px 0;
+}
+
+.pos-quantity-row .pos-quantity button {
+  height: 40px;
+  width: 42px;
+}
+
+/* =================================
+   RESPONSIVE
+================================= */
+
+@media (max-width: 1250px) {
+  .pos-workspace {
+    grid-template-columns:
+      minmax(0, 1fr) 320px;
+    gap: 15px;
+  }
+
+  .pos-product-grid {
+    grid-template-columns:
+      repeat(auto-fill, minmax(140px, 1fr));
+  }
+}
+
+@media (max-width: 800px) {
+  .pos-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .pos-cart {
+    position: static;
+  }
+
+  .pos-cart-items {
+    max-height: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .pos-product-grid {
+    grid-template-columns:
+      repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .pos-food-image {
+    height: 125px;
+  }
+
+  .pos-food-content {
+    padding: 12px;
+  }
+
+  .pos-food-content h3 {
+    font-size: 12px;
+  }
+
+  .pos-food-content span {
+    font-size: 11px;
+  }
+
+  .pos-page .page-heading {
+    flex-wrap: wrap;
+  }
+
+  .pos-categories button {
+    padding: 10px 12px;
+  }
+
+  .pos-modal-content {
+    padding: 16px;
+  }
+
+  .pos-modal-image {
+    height: 150px;
+  }
+}
