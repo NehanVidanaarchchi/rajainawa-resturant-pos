@@ -11,7 +11,6 @@ import {
   Settings,
   ShoppingBag,
   Wallet,
-  RefreshCw,
   History,
   Banknote,
   LockKeyhole,
@@ -78,7 +77,6 @@ export const navigation = {
       path: "/admin/settings",
       icon: Settings,
     },
-    { label: "Synchronization", path: "/admin/sync", icon: RefreshCw },
   ],
 
   cashier: [
@@ -102,7 +100,6 @@ export const navigation = {
       path: "/pos/payments",
       icon: Wallet,
     },
-    { label: "Synchronization", path: "/pos/sync", icon: RefreshCw },
   ],
 
   kitchen: [
@@ -121,5 +118,5 @@ export const navigation = {
 
 export function workspaceLinks(role) {
   if (role !== "admin") return navigation[role] ?? [];
-  return [...navigation.admin, ...navigation.cashier.filter(({ path }) => !["/pos/payments", "/pos/sync"].includes(path)), navigation.kitchen[1]];
+  return [...navigation.admin, ...navigation.cashier.filter(({ path }) => path !== "/pos/payments"), navigation.kitchen[1]];
 }

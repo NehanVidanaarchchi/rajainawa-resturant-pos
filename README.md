@@ -74,7 +74,13 @@ As admin, add ingredients in **Inventory** and record an opening adjustment or p
 
 The server deducts stock when it accepts an order or an additional ticket, including orders synchronized after an outage. A ticket that exceeds available stock is rejected as a whole. Portions without a recipe can still be sold. If a stock adjustment is interrupted, reopen the ingredient on the same staff account and device to retry its saved request.
 
-### Offline ordering
+### Direct online ordering
+
+The v2.0 test build sends initial dine-in and takeaway orders directly to Firestore. The order, kitchen ticket, and dine-in table occupancy are committed together. Orders need an internet connection and support up to four product/portion selections. A local draft keeps its original request ID when confirmation is interrupted.
+
+Use a test restaurant with the updated Firestore rules. Additional tickets, direct kitchen status updates, checkout and table release, inventory deduction, and financial writes require later migration work. Keep any previously queued orders intact and reconcile them before switching a cashier device.
+
+### Legacy offline ordering
 
 Deploy the updated order callables to enforce the saved draft's staff and restaurant scope:
 

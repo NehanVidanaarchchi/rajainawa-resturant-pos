@@ -156,6 +156,180 @@ service cloud.firestore {
       return category.active == true && category.archived == false;
     }
 
+    function orderPath(rid, oid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/orders/$(oid);
+    }
+
+    function ticketPath(rid, tid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/kitchenTickets/$(tid);
+    }
+
+    function tablePath(rid, tid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/tables/$(tid);
+    }
+
+    function productPath(rid, pid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/products/$(pid);
+    }
+
+    function validOrderItem(rid, oid, item) {
+      let product = get(productPath(rid, item.productId)).data;
+      let variant = product.variants[item.variantIndex];
+      let variantId = variant.get("id", {"Normal": "normal", "Medium": "medium", "Large": "large"}.get(variant.name, ""));
+      let cents = item.unitPriceCents;
+      let quantity = item.quantity;
+      let lineCents = cents * quantity;
+      return product.get("active", true) == true && product.get("archived", false) == false
+        && product.available == true && variant.get("enabled", true) == true
+        && quantity is int && quantity >= 1 && quantity <= 99
+        && cents is int && cents >= 0 && variant.price == cents / 100.0
+        && item.unitPrice == variant.price && item.lineTotal == lineCents / 100.0
+        && categoryEnabled(rid, product.categoryId)
+        && item.diff({
+          "productId": item.productId, "productName": product.name, "categoryId": product.categoryId,
+          "variantId": variantId, "variantName": variant.name, "variantIndex": item.variantIndex,
+          "quantity": quantity, "unitPriceCents": cents,
+          "lineTotalCents": lineCents, "ticketId": oid
+        }).affectedKeys().hasOnly(["unitPrice", "lineTotal"]);
+    }
+
+    function validOrderItems(rid, oid, items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 4
+        && validOrderItem(rid, oid, items[0])
+        && (items.size() < 2 || validOrderItem(rid, oid, items[1]));
+    }
+
+    function itemSum(items) {
+      return items[0].lineTotalCents
+        + (
+          items.size() >= 2
+            ? items[1].lineTotalCents : 0
+        )
+        + (
+          items.size() >= 3
+            ? items[2].lineTotalCents : 0
+        )
+        + (
+          items.size() >= 4
+            ? items[3].lineTotalCents : 0
+        );
+    }
+
+    function validDiningTable(rid, oid, order) {
+      let path = tablePath(rid, order.tableId);
+      let before = get(path).data;
+      let after = getAfter(path).data;
+      return before.active == true && before.status == "available" && before.activeOrderId == null
+        && before.name == order.tableName && after.activeOrderId == oid && after.status == "occupied";
+    }
+
+    function validOrderTable(rid, oid, order) {
+      return (order.orderType == "takeaway" && order.tableId == null && order.tableName == "Takeaway")
+        || (order.orderType == "dine_in" && order.tableId.matches("^table_(0[1-9]|[1-9][0-9]|100)$")
+          && validDiningTable(rid, oid, order));
+    }
+
+    function validInitialTicket(rid, oid, order) {
+      let ticket = getAfter(
+        ticketPath(rid, oid)
+      ).data;
+
+      return !exists(ticketPath(rid, oid))
+        && ticket.orderId == oid
+        && ticket.orderNumber == order.orderNumber
+        && ticket.restaurantId == rid
+        && ticket.orderType == order.orderType
+        && ticket.tableId == order.tableId
+        && ticket.tableName == order.tableName
+        && ticket.ticketNumber == 1
+        && ticket.items == order.items
+        && ticket.createdBy == request.auth.uid
+        && ticket.cashierName == order.cashierName
+        && ticket.status == "pending"
+        && ticket.createdAt == request.time
+        && ticket.updatedAt == request.time;
+    }
+
+    function validNewOrder(rid, oid, order) {
+      return order.keys().hasOnly([
+          "orderNumber", "restaurantId",
+          "orderType", "tableId", "tableName",
+          "items", "subtotal", "total",
+          "totalCents", "tax", "serviceCharge",
+          "currency", "status", "paymentStatus",
+          "createdBy", "cashierName", "ticketCount",
+          "requestFingerprint", "schemaVersion",
+          "createdAt", "updatedAt"
+        ])
+        && oid.matches('^[a-zA-Z0-9_-]{16,80}$')
+        && order.restaurantId == rid
+        && order.createdBy == request.auth.uid
+        && order.cashierName == userProfile().get("name", userProfile().username)
+        && order.orderNumber is string
+        && order.orderNumber.size() <= 40
+        && order.requestFingerprint is string
+        && order.requestFingerprint.size() <= 10000
+        && order.status == "pending"
+        && order.paymentStatus == "unpaid"
+        && order.currency == "LKR"
+        && order.ticketCount == 1
+        && order.schemaVersion == 2
+        && order.tax == 0
+        && order.serviceCharge == 0
+        && order.createdAt == request.time
+        && order.updatedAt == request.time
+        && validOrderItems(rid, oid, order.items)
+        && order.totalCents is int
+        && order.totalCents > 0
+        && order.totalCents == itemSum(order.items)
+        && order.total == order.totalCents / 100.0
+        && order.subtotal == order.total
+        && validOrderTable(rid, oid, order)
+        && validInitialTicket(rid, oid, order);
+    }
+
+    function canManageOrders(rid) {
+      return isStaffAuthenticated() && validOrderOperator(rid, userProfile());
+    }
+
+    function validOrderOperator(rid, profile) {
+      return profile.restaurantId == rid && profile.active == true && profile.role in ["admin", "cashier"]
+        && profile.username is string && profile.username.matches('^[a-z0-9._-]{3,30}$')
+        && request.auth.token.email == profile.username + "@neezpos.example";
+    }
+
+    function categoryEnabled(rid, cid) {
+      let category = get(/databases/$(database)/documents/restaurants/$(rid)/categories/$(cid)).data;
+      return category.active == true && category.get("archived", false) == false;
+    }
+
+    function validDirectTicket(rid, oid, ticket) {
+      let order = getAfter(orderPath(rid, oid)).data;
+      let items = order.items;
+      return ticket.keys().hasOnly([
+        "orderId", "orderNumber", "restaurantId", "orderType", "tableId", "tableName",
+        "ticketNumber", "items", "status", "cashierName", "createdBy", "createdAt", "updatedAt"
+      ]) && order.createdAt == request.time && !exists(orderPath(rid, oid))
+        && (items.size() < 3 || validOrderItem(rid, oid, items[2]))
+        && (items.size() < 4 || validOrderItem(rid, oid, items[3]));
+    }
+
+    function validTableOccupancy(rid, id, before, after) {
+      let order = getAfter(orderPath(rid, after.activeOrderId)).data;
+      return before.active == true && before.status == "available" && before.activeOrderId == null
+        && after.diff(before).affectedKeys().hasOnly(["status", "activeOrderId", "updatedAt"])
+        && after.status == "occupied" && after.updatedAt == request.time
+        && !exists(orderPath(rid, after.activeOrderId))
+        && order.createdAt == request.time && order.createdBy == request.auth.uid
+        && order.tableId == id && order.orderType == "dine_in";
+    }
+
+    function directOrderSetup(rid) {
+      let settings = get(/databases/$(database)/documents/restaurants/$(rid)/settings/general).data;
+      return settings.initialized == true && settings.taxEnabled == false && settings.serviceChargeEnabled == false;
+    }
     match /users/{userId} {
 
       allow get: if (isStaffAuthenticated() && request.auth.uid == userId) || canReadStaff(resource.data);
@@ -246,15 +420,20 @@ service cloud.firestore {
         );
         allow update: if isAdmin(restaurantId) && tablesInitialized(restaurantId)
           && validTableUpdate(resource.data, request.resource.data);
+        allow update: if canManageOrders(restaurantId) && request.resource.data.activeOrderId is string
+          && validTableOccupancy(restaurantId, tableId, resource.data, request.resource.data);
         allow delete: if false;
       }
 
       match /orders/{orderId} {
+        allow create: if canManageOrders(restaurantId) && directOrderSetup(restaurantId)
+          && validNewOrder(restaurantId, orderId, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
       }
 
       match /kitchenTickets/{ticketId} {
+        allow create: if canManageOrders(restaurantId) && validDirectTicket(restaurantId, ticketId, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId);
       }
 

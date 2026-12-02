@@ -167,7 +167,7 @@ export default function OrderCart({
 
         {!isOnline && (
           <p className="pos-offline-message">
-            Confirm the order to queue it for synchronization.
+            Connect to the internet to send this order.
           </p>
         )}
 
@@ -175,7 +175,7 @@ export default function OrderCart({
           type="button"
           className="management-primary pos-full-button"
           disabled={
-            !items.length ||
+            !isOnline || !items.length ||
             submitting ||
             !canSubmit
           }
@@ -192,7 +192,7 @@ export default function OrderCart({
 
           {submitting
             ? "Submitting order..."
-            : pending ? "Queue previous submission" : isOnline ? "Send to kitchen" : "Save order offline"}
+            : !isOnline ? "Internet connection required" : pending ? "Check or retry order" : "Place order"}
         </button>
 
         <button

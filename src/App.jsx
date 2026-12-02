@@ -20,7 +20,6 @@ import ModulePlaceholder from "./pages/common/ModulePlaceholder";
 import Kitchen from "./pages/kitchen/Kitchen";
 import CompletedOrders from "./pages/kitchen/CompletedOrders";
 import POS from "./pages/worker/POS";
-import SyncCenter from "./pages/common/SyncCenter";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import { staffRoles } from "./routes/staffRoutes";
 
@@ -38,11 +37,9 @@ const modulePages = {
   "/admin/reports": Reports,
   "/admin/expenses": Expenses,
   "/admin/cash-closing": CashClosing,
-  "/admin/sync": SyncCenter,
   "/pos/takeaway": POS,
   "/pos/orders": Orders,
   "/pos/payments": Payments,
-  "/pos/sync": SyncCenter,
   "/kitchen/completed": CompletedOrders,
 };
 

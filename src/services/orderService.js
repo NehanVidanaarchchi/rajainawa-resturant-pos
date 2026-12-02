@@ -1,6 +1,7 @@
 import { httpsCallable } from "firebase/functions";
 import { auth, functions } from "../config/firebase";
 import { appendOrderItems } from "./activeOrderService";
+export { createDirectOrder as submitDirectOrder } from "./directOrderService";
 
 const createOrder = httpsCallable(functions, "createOrder");
 

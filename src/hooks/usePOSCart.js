@@ -58,5 +58,18 @@ export default function usePOSCart(projectId, restaurantId, userId) {
     draftsLoading: !stored,
     addItem,
     setItems,
+    prepareSubmission(tableId, expectedItems) {
+      return update(tableId, (cart) => {
+        if (JSON.stringify(cart.items) !== JSON.stringify(expectedItems)) {
+          throw new Error("This draft changed in another window. Review it before sending.");
+        }
+        if (cart.pendingId) return cart;
+        return { ...cart, pendingId: crypto.randomUUID() };
+      });
+    },
+    finishSubmission(tableId, pendingId, discardItems) {
+      return update(tableId, (cart) => cart.pendingId !== pendingId ? cart
+        : discardItems ? { items: [] } : { ...cart, pendingId: null });
+    },
   };
 }

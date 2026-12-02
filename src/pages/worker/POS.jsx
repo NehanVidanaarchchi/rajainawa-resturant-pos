@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Search, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { doc, getDocFromServer } from "firebase/firestore";
+
 import toast from "react-hot-toast";
 import DiningTables from "../../components/common/DiningTables";
 import ProductModal from "../../components/pos/ProductModal";
@@ -15,8 +15,8 @@ import useActiveOrder from "../../hooks/useActiveOrder";
 import usePOSCart from "../../hooks/usePOSCart";
 import useRestaurantCollection from "../../hooks/useRestaurantCollection";
 import useTables from "../../hooks/useTables";
-import useSyncQueue from "../../hooks/useSyncQueue";
-import { enqueueOrder, isUnresolved } from "../../services/offlineOrderService";
+import { submitDirectOrder } from "../../services/orderService";
+import { MAX_LINES } from "../../services/directOrderService";
 import { formatCurrency, toCents } from "../../utils/currency";
 import "../../styles/management.css";
 import "../../styles/pos.css";
@@ -65,7 +65,6 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const categories = useRestaurantCollection(restaurantId, "categories");
   const takeawayOrders = useRestaurantCollection(takeaway ? restaurantId : null, "orders");
   const drafts = usePOSCart(db.app.options.projectId, restaurantId, userId);
-  const queue = useSyncQueue();
   const [tableId, setTableId] = useState(null);
   const [takeawayOrderId, setTakeawayOrderId] = useState("");
   const [productId, setProductId] = useState(null);
@@ -83,15 +82,11 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     : table?.status === "occupied" ? table.activeOrderId : null;
   const orderState = useActiveOrder(restaurantId, activeOrderId);
   const activeBill = orderState.order;
-  const canAppend = !takeaway && activeBill?.schemaVersion === 2 && activeBill.paymentStatus === "unpaid" &&
-    !["completed", "cancelled"].includes(activeBill.status) && !orderState.error;
-  const unavailable = !takeaway && table?.status !== "available" && !canAppend;
+  const unavailable = !takeaway && (table?.status !== "available" || Boolean(table.activeOrderId));
   const draft = drafts.carts[selectedId] ?? emptyDraft;
   const pending = Boolean(draft.pendingId);
-  const queued = queue.records.find((row) => row.entityId === selectedId && isUnresolved(row));
-  const locked = pending || queued || busy || drafts.draftsLoading || queue.loading ||
-    Boolean(drafts.storageError || queue.error);
-  const overTicketLimit = canAppend && !pending && draft.items.length > 50;
+  const locked = pending || busy || drafts.draftsLoading || Boolean(drafts.storageError);
+  const overTicketLimit = draft.items.length > MAX_LINES;
   const activeCategories = categories.data.filter(({ active, archived }) => active && !archived);
   const categoryIds = new Set(activeCategories.map(({ id }) => id));
   const availableProducts = orderableProducts(products.data, categoryIds);
@@ -110,8 +105,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     !pricesByLine.has(item.key) || toCents(pricesByLine.get(item.key)) !== toCents(item.unitPrice),
   );
   const waitingForTable = !takeaway && online && (tableState.loading || tableState.fromCache || Boolean(tableState.error));
-  const checkoutBlocked = queue.loading || Boolean(queue.error) || queue.records.some(isUnresolved) ||
-    busy || waitingForTable || drafts.draftsLoading || Boolean(drafts.storageError) ||
+  const checkoutBlocked = busy || waitingForTable || drafts.draftsLoading || Boolean(drafts.storageError) ||
     Object.values(drafts.carts).some((cart) => cart.pendingId || cart.items.length > 0);
 
   function back() {
@@ -135,33 +129,30 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   }
 
   async function sendOrder() {
-    if (!takeaway && !table) {
-      toast.error("This table is no longer enabled. Select another table.");
-      return;
-    }
-    if (inFlight.current || queued || queue.loading || queue.error || !draft.items.length ||
-        (!pending && (unavailable || needsReview || overTicketLimit || waitingForTable))) return;
-    if (!window.confirm(pending ? "Queue the earlier submission with its original request ID?"
-      : canAppend ? `Confirm additional items for ${activeBill.orderNumber}?`
-      : "Confirm this order?")) return;
+    if (!online || inFlight.current || !draft.items.length ||
+        overTicketLimit || (!pending && (unavailable || needsReview || waitingForTable || menuError))) return;
+    if (!window.confirm(pending ? "Check or retry this order using its original request ID?" : "Send this order to the kitchen?")) return;
 
     inFlight.current = true;
     setBusy(true);
+    let prepared;
+    let confirmed = false;
     try {
-      if (!takeaway && online && !pending) {
-        const snapshot = await getDocFromServer(doc(db, "restaurants", restaurantId, "tables", tableId));
-        const confirmedTable = snapshot.data();
-        if (!confirmedTable?.active || confirmedTable.status !== table?.status ||
-            (confirmedTable.activeOrderId ?? null) !== (table?.activeOrderId ?? null)) {
-          throw new Error("The table changed. Review the current table before sending this order.");
-        }
-      }
-      const record = await enqueueOrder(queue.scope, selectedId, tableName, draft, canAppend ? activeOrderId : null);
-      window.dispatchEvent(new Event("pos-queue-changed"));
-      toast.success("Order saved on this device for synchronization.");
-      if (!record.targetOrderId) back();
+      prepared = await drafts.prepareSubmission(selectedId, draft.items);
+      const result = await submitDirectOrder({
+        restaurantId, userId, tableId: selectedId, items: prepared.items, requestId: prepared.pendingId,
+      });
+      confirmed = true;
+      await drafts.finishSubmission(selectedId, prepared.pendingId, true);
+      toast.success(`Order ${result.orderNumber} sent to the kitchen.`);
+      back();
     } catch (error) {
-      toast.error(error.message || "Order submission could not be confirmed. Retry the same draft.");
+      const declined = error.name !== "FirebaseError" || ["permission-denied", "invalid-argument", "failed-precondition"].includes(error.code);
+      if (!confirmed && prepared && declined) {
+        await drafts.finishSubmission(selectedId, prepared.pendingId, false).catch(() => {});
+      }
+      toast.error(confirmed ? "The order was sent. Retry the same draft to clear its local copy."
+        : error.message || "Order confirmation unavailable. Retry the same draft.");
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -185,12 +176,10 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
       </div>
 
       {drafts.storageError && <p className="management-error" role="alert">{drafts.storageError}</p>}
-      {queue.error && <p className="management-error" role="alert">{queue.error}</p>}
-      {!online && <p className="management-notice">Offline. Confirmed orders stay on this device until they can be synchronized.</p>}
+      {!online && <p className="management-notice">Offline. Connect to the internet to send orders.</p>}
 
       {!selectedId ? (
-        <DiningTables tableState={tableState} onSelect={setTableId} drafts={drafts.carts}
-          queuedTables={new Set(queue.records.filter(isUnresolved).map(({ entityId }) => entityId))} />
+        <DiningTables tableState={tableState} onSelect={setTableId} drafts={drafts.carts} />
       ) : (
         <>
           {!takeaway && !table && !tableState.loading && (
@@ -210,18 +199,15 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
           )}
           {activeOrderId && (
             <ActiveOrderDetails key={activeOrderId} orderState={orderState} isOnline={online}
-              onCheckout={(order) => { if (!checkoutBlocked) setCheckout(order); }}
+              onCheckout={activeBill?.requestFingerprint ? undefined : (order) => { if (!checkoutBlocked) setCheckout(order); }}
               checkoutBlocked={checkoutBlocked} />
           )}
+          {activeBill?.requestFingerprint && <p className="management-notice">Checkout and additional tickets for direct orders are pending migration.</p>}
           {waitingForTable && <p className="management-notice" role="status">Waiting for the server to confirm table availability.</p>}
-          {pending && <p className="management-notice" role="status">Queue the earlier submission to recover its status using the original request ID.</p>}
-          {queued && <p className="management-notice" role="status">
-            {queued.status === "conflict" ? "This order needs review." : "An order is awaiting cloud confirmation."}
-            {" "}<Link to="/pos/sync">Open synchronization center</Link>
-          </p>}
+          {pending && <p className="management-notice" role="status">Check or retry the previous submission before changing this draft.</p>}
           {cached && online && <p className="management-notice">Showing cached information. Availability and prices are checked when you send the order.</p>}
           {menuError && <p className="management-error" role="alert">{menuError}</p>}
-          {overTicketLimit && <p className="management-notice">An additional ticket can contain up to 50 different portions.</p>}
+          {overTicketLimit && <p className="management-notice">A new order can contain up to {MAX_LINES} different food selections.</p>}
           {needsReview && !menuError && (
             <p className="management-notice">
               A draft item is unavailable or its price has changed. Remove the affected item and add it again if it is available.
@@ -266,10 +252,10 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
             <OrderCart
               items={draft.items}
               tableName={tableName}
-              heading={canAppend ? "Additional food" : "Current order"}
+              heading="Current order"
               occupied={unavailable && !pending}
               isOnline={online}
-              canSubmit={(takeaway || Boolean(table)) && !drafts.storageError && !drafts.draftsLoading && !queued && !queue.loading && !queue.error &&
+              canSubmit={online && !overTicketLimit && !drafts.storageError && !drafts.draftsLoading &&
                 (pending || (!needsReview && !menuError && !unavailable && !overTicketLimit && !waitingForTable))}
               locked={locked}
               pending={pending}

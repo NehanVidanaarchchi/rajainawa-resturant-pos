@@ -8,7 +8,6 @@ import { registerSW } from "virtual:pwa-register";
 
 import { AuthProvider } from "./context/AuthContext";
 
-import SyncProvider from "./components/common/SyncProvider";
 
 import { initializeLocalDB } from "./database/localDB";
 
@@ -32,7 +31,7 @@ const updateApp = registerSW({
 
 window.applyPOSUpdate = async () => {
   const confirmed = window.confirm(
-    "Complete active transactions and synchronize all pending orders before updating. Continue?"
+    "Finish active transactions and confirm any pending orders before updating. Continue?"
   );
 
   if (confirmed) {
@@ -50,28 +49,20 @@ createRoot(
     <BrowserRouter>
 
       <AuthProvider>
-
-        <SyncProvider>
-
-          <App />
-
-          <Toaster
-            position="top-right"
-            toastOptions={{
-              duration: 3000,
-
-              style: {
-                background: "var(--surface)",
-                color: "var(--text-primary)",
-                border: "1px solid var(--border)",
-                borderRadius: "10px",
-                padding: "12px 16px",
-              },
-            }}
-          />
-
-        </SyncProvider>
-
+        <App />
+        <Toaster
+          position="top-right"
+          toastOptions={{
+            duration: 3000,
+            style: {
+              background: "var(--surface)",
+              color: "var(--text-primary)",
+              border: "1px solid var(--border)",
+              borderRadius: "10px",
+              padding: "12px 16px",
+            },
+          }}
+        />
       </AuthProvider>
 
     </BrowserRouter>
