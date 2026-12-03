@@ -7,6 +7,29 @@
   min-width: 0;
 }
 
+.pos-confirmation-summary {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+}
+
+.pos-confirmation-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pos-confirmation-summary dt { color: var(--app-muted); }
+.pos-confirmation-summary dd {
+  min-width: 0;
+  font-weight: 600;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
 .pos-workspace {
   display: grid;
   grid-template-columns:

@@ -7,6 +7,7 @@ import DiningTables from "../../components/common/DiningTables";
 import ProductModal from "../../components/pos/ProductModal";
 import OrderCart from "../../components/pos/OrderCart";
 import CheckoutModal from "../../components/pos/CheckoutModal";
+import ManagementDialog from "../../components/ManagementDialog";
 import { ActiveOrderDetails } from "../../components/pos/ActiveOrder";
 import { useAuth } from "../../context/useAuth";
 import { db } from "../../config/firebase";
@@ -17,7 +18,7 @@ import useRestaurantCollection from "../../hooks/useRestaurantCollection";
 import useTables from "../../hooks/useTables";
 import { submitDirectOrder } from "../../services/orderService";
 import { MAX_LINES } from "../../services/directOrderService";
-import { formatCurrency, toCents } from "../../utils/currency";
+import { calculateCartTotal, formatCurrency, toCents } from "../../utils/currency";
 import "../../styles/management.css";
 import "../../styles/pos.css";
 
@@ -73,6 +74,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [checkout, setCheckout] = useState(null);
+  const [confirmation, setConfirmation] = useState(null);
   const inFlight = useRef(false);
 
   const selectedId = takeaway ? "takeaway" : tableId;
@@ -105,6 +107,13 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     !pricesByLine.has(item.key) || toCents(pricesByLine.get(item.key)) !== toCents(item.unitPrice),
   );
   const waitingForTable = !takeaway && online && (tableState.loading || tableState.fromCache || Boolean(tableState.error));
+  const canSubmit = online && Boolean(selectedId) && draft.items.length > 0 && !overTicketLimit &&
+    !drafts.storageError && !drafts.draftsLoading &&
+    (pending || (!unavailable && !needsReview && !waitingForTable && !menuError));
+  const draftMatchesConfirmation = confirmation?.tableId === selectedId &&
+    confirmation?.pendingId === draft.pendingId &&
+    confirmation?.items === JSON.stringify(draft.items);
+  const retryConfirmation = Boolean(confirmation?.pendingId);
   const checkoutBlocked = busy || waitingForTable || drafts.draftsLoading || Boolean(drafts.storageError) ||
     Object.values(drafts.carts).some((cart) => cart.pendingId || cart.items.length > 0);
 
@@ -129,9 +138,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   }
 
   async function sendOrder() {
-    if (!online || inFlight.current || !draft.items.length ||
-        overTicketLimit || (!pending && (unavailable || needsReview || waitingForTable || menuError))) return;
-    if (!window.confirm(pending ? "Check or retry this order using its original request ID?" : "Send this order to the kitchen?")) return;
+    if (!canSubmit || !draftMatchesConfirmation || inFlight.current) return;
 
     inFlight.current = true;
     setBusy(true);
@@ -156,6 +163,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     } finally {
       inFlight.current = false;
       setBusy(false);
+      setConfirmation(null);
     }
   }
 
@@ -255,8 +263,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
               heading="Current order"
               occupied={unavailable && !pending}
               isOnline={online}
-              canSubmit={online && !overTicketLimit && !drafts.storageError && !drafts.draftsLoading &&
-                (pending || (!needsReview && !menuError && !unavailable && !overTicketLimit && !waitingForTable))}
+              canSubmit={canSubmit}
               locked={locked}
               pending={pending}
               submitting={busy}
@@ -267,7 +274,11 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
               ))}
               onRemove={(key) => saveDraft(() => drafts.setItems(selectedId, (items) => items.filter((item) => item.key !== key)))}
               onClear={() => saveDraft(() => drafts.setItems(selectedId, () => []))}
-              onSubmit={sendOrder}
+              onSubmit={() => {
+                if (canSubmit && !inFlight.current) {
+                  setConfirmation({ tableId: selectedId, pendingId: draft.pendingId, items: JSON.stringify(draft.items) });
+                }
+              }}
             />
           </div>
         </>
@@ -285,6 +296,36 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
             }
           }}
         />
+      )}
+      {confirmation && (
+        <ManagementDialog label={retryConfirmation ? "Retry order" : "Send to kitchen"} busy={busy} onClose={() => setConfirmation(null)}>
+          <header className="management-modal-header">
+            <h2>{retryConfirmation ? "Retry order" : "Send to kitchen"}</h2>
+          </header>
+          <div className="management-modal-body">
+            <p>{retryConfirmation ? "Check or retry this order using its original request ID?" : "Send this order to the kitchen?"}</p>
+            {draftMatchesConfirmation && (
+              <dl className="pos-confirmation-summary">
+                <div><dt>Order for</dt><dd>{tableName}</dd></div>
+                <div><dt>Total</dt><dd>{formatCurrency(calculateCartTotal(draft.items))}</dd></div>
+              </dl>
+            )}
+            {!busy && (!canSubmit || !draftMatchesConfirmation) && (
+              <p className="management-notice" role="status">
+                {online ? "The order changed. Close this dialog and review your cart." : "Connect to the internet to send this order."}
+              </p>
+            )}
+          </div>
+          <footer className="management-modal-footer">
+            <button type="button" className="management-secondary" autoFocus disabled={busy} onClick={() => setConfirmation(null)}>
+              Cancel
+            </button>
+            <button type="button" className="management-primary" disabled={busy || !canSubmit || !draftMatchesConfirmation}
+              onClick={sendOrder}>
+              {busy ? "Sending…" : retryConfirmation ? "Check or retry" : "Send order"}
+            </button>
+          </footer>
+        </ManagementDialog>
       )}
       {checkout && (
         <CheckoutModal order={checkout} isOnline={online && !checkoutBlocked} onClose={() => setCheckout(null)}
