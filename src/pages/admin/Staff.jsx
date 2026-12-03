@@ -24,10 +24,6 @@ import {
 import toast from "react-hot-toast";
 
 import {
-  auth,
-} from "../../config/firebase";
-
-import {
   useAuth,
 } from "../../context/useAuth";
 
@@ -85,12 +81,14 @@ function getRoleIcon(employee) {
 }
 
 export default function Staff() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
+  const currentUid = user?.uid;
+  const accountScope = JSON.stringify([currentUid, profile?.restaurantId, profile?.role, profile?.isSuperAdmin]);
+  return <StaffWorkspace key={accountScope} profile={profile} currentUid={currentUid} />;
+}
 
+function StaffWorkspace({ profile, currentUid }) {
   const isOnline = useNetwork();
-
-  const currentUid =
-    auth.currentUser?.uid;
 
   const isAdmin =
     profile?.role === "admin";
@@ -172,22 +170,14 @@ export default function Staff() {
         setLoading(false);
       }
     },
-    [
-      isAdmin,
-      isSuperAdmin,
-      currentUid,
-      profile?.restaurantId,
-    ]
+    [isAdmin]
   );
 
   useEffect(() => {
-    setStaff([]);
-
-    if (isOnline && isAdmin) {
-      loadStaff();
-    } else {
-      setLoading(false);
-    }
+    if (!isOnline || !isAdmin) return;
+    let active = true;
+    queueMicrotask(() => { if (active) loadStaff(); });
+    return () => { active = false; };
   }, [loadStaff, isOnline, isAdmin]);
 
   /* ======================================
@@ -709,7 +699,7 @@ export default function Staff() {
 
         </div>
 
-        {loading ? (
+        {loading && isOnline ? (
           <div className="module-empty">
             Loading staff accounts...
           </div>

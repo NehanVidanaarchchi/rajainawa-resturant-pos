@@ -78,7 +78,9 @@ The server deducts stock when it accepts an order or an additional ticket, inclu
 
 The v2.0 test build sends initial dine-in and takeaway orders directly to Firestore. The order, kitchen ticket, and dine-in table occupancy are committed together. Orders need an internet connection and support up to four product/portion selections. A local draft keeps its original request ID when confirmation is interrupted.
 
-Use a test restaurant with the updated Firestore rules. Additional tickets, direct kitchen status updates, checkout and table release, inventory deduction, and financial writes require later migration work. Keep any previously queued orders intact and reconcile them before switching a cashier device.
+For a direct order, kitchen staff can start preparation and mark the ticket ready. A cashier or administrator can mark it served. The ticket and order change status together. The legacy multiple-ticket workflow uses its existing callable.
+
+Use a test restaurant with the updated Firestore rules. Additional tickets, checkout and table release, inventory deduction, and financial writes require later migration work. Keep any previously queued orders intact and reconcile them before switching a cashier device.
 
 ### Legacy offline ordering
 

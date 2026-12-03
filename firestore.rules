@@ -330,6 +330,50 @@ service cloud.firestore {
       let settings = get(/databases/$(database)/documents/restaurants/$(rid)/settings/general).data;
       return settings.initialized == true && settings.taxEnabled == false && settings.serviceChargeEnabled == false;
     }
+
+    function directTicketStep(rid, oldStatus, newStatus) {
+      return belongsToRestaurant(rid) && (
+        (userProfile().role in ["admin", "kitchen"] && (
+          (oldStatus == "pending" && newStatus == "preparing")
+          || (oldStatus == "preparing" && newStatus == "ready")
+        ))
+        || (userProfile().role in ["admin", "cashier"] && oldStatus == "ready" && newStatus == "served")
+      );
+    }
+
+    function directTicketEvent(after, changed) {
+      return after.updatedAt == request.time && after.updatedBy == request.auth.uid && (
+        (after.status == "preparing" && after.preparingAt == request.time && after.preparedBy == request.auth.uid
+          && changed.hasOnly(["status", "updatedAt", "updatedBy", "preparingAt", "preparedBy"]))
+        || (after.status == "ready" && after.readyAt == request.time && after.readyBy == request.auth.uid
+          && changed.hasOnly(["status", "updatedAt", "updatedBy", "readyAt", "readyBy"]))
+        || (after.status == "served" && after.servedAt == request.time && after.servedBy == request.auth.uid
+          && changed.hasOnly(["status", "updatedAt", "updatedBy", "servedAt", "servedBy"]))
+      );
+    }
+
+    function directOrderStatusUpdate(rid, oid, before, after) {
+      let path = ticketPath(rid, oid);
+      let oldTicket = get(path).data;
+      let newTicket = getAfter(path).data;
+      return before.requestFingerprint is string && before.ticketCount == 1 && before.paymentStatus == "unpaid"
+        && after.diff(before).affectedKeys().hasOnly(["status", "updatedAt"])
+        && after.updatedAt == request.time && oldTicket.orderId == oid
+        && oldTicket.status == before.status && newTicket.status == after.status
+        && directTicketStep(rid, before.status, after.status)
+        && directTicketEvent(newTicket, newTicket.diff(oldTicket).affectedKeys());
+    }
+
+    function directTicketStatusUpdate(rid, oid, before, after) {
+      let path = orderPath(rid, oid);
+      let oldOrder = get(path).data;
+      let newOrder = getAfter(path).data;
+      return before.orderId == oid && oldOrder.requestFingerprint is string && oldOrder.ticketCount == 1
+        && oldOrder.paymentStatus == "unpaid" && oldOrder.status == before.status
+        && newOrder.status == after.status && newOrder.updatedAt == request.time
+        && directTicketStep(rid, before.status, after.status)
+        && directTicketEvent(after, after.diff(before).affectedKeys());
+    }
     match /users/{userId} {
 
       allow get: if (isStaffAuthenticated() && request.auth.uid == userId) || canReadStaff(resource.data);
@@ -428,12 +472,14 @@ service cloud.firestore {
       match /orders/{orderId} {
         allow create: if canManageOrders(restaurantId) && directOrderSetup(restaurantId)
           && validNewOrder(restaurantId, orderId, request.resource.data);
+        allow update: if directOrderStatusUpdate(restaurantId, orderId, resource.data, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
       }
 
       match /kitchenTickets/{ticketId} {
         allow create: if canManageOrders(restaurantId) && validDirectTicket(restaurantId, ticketId, request.resource.data);
+        allow update: if directTicketStatusUpdate(restaurantId, ticketId, resource.data, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId);
       }
 

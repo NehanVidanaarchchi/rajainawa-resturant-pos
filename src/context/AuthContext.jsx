@@ -18,7 +18,6 @@ import {
 import { auth, db } from "../config/firebase";
 
 import { AuthContext } from "./authStore";
-import { useAuth } from "./useAuth";
 
 /* ======================================
    ALLOWED STAFF ROLES
@@ -426,11 +425,5 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   );
 }
-
-/* ======================================
-   COMPATIBILITY EXPORTS
-====================================== */
-
-export { AuthContext, useAuth };
 
 export default AuthProvider;

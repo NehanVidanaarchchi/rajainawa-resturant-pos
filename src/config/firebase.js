@@ -8,7 +8,13 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  setLogLevel,
 } from "firebase/firestore";
+
+export const firestoreDebug = typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("firestoreDebug") === "1";
+
+if (firestoreDebug) setLogLevel("debug");
 
 export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,

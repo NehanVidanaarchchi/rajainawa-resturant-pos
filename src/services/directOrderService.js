@@ -5,7 +5,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 
-import { db } from "../config/firebase";
+import { db, firestoreDebug } from "../config/firebase";
 
 import {
   requireCashier,
@@ -51,7 +51,15 @@ export async function createDirectOrder({
     );
   }
 
-  const cashier = await requireCashier();
+  let step = "staff profile";
+  function reportFailure(error) {
+    if (firestoreDebug) {
+      console.error("Direct order failed", { step, code: error.code, message: error.message });
+    }
+    throw error;
+  }
+
+  const cashier = await requireCashier().catch(reportFailure);
 
   if (
     cashier.uid !== userId ||
@@ -153,6 +161,7 @@ export async function createDirectOrder({
   return runTransaction(
     db,
     async (transaction) => {
+      step = "existing order read";
       const existingOrder =
         await transaction.get(orderRef);
 
@@ -182,16 +191,20 @@ export async function createDirectOrder({
 
       // Complete every read before writing.
 
+      step = "kitchen ticket read";
       const existingTicket =
         await getDocFromServer(ticketRef);
 
+      step = "restaurant settings read";
       const settingsSnapshot =
         await getDocFromServer(settingsRef);
 
+      if (tableRef) step = "table read";
       const tableSnapshot = tableRef
         ? await transaction.get(tableRef)
         : null;
 
+      step = "product reads";
       const productSnapshots =
         await Promise.all(
           productRefs.map((reference) =>
@@ -199,6 +212,7 @@ export async function createDirectOrder({
           )
         );
 
+      step = "validate restaurant settings and order";
       if (existingTicket.exists()) {
         throw new Error(
           "An existing kitchen ticket uses this request ID."
@@ -215,8 +229,8 @@ export async function createDirectOrder({
 
       if (
         settings.initialized !== true ||
-        settings.taxEnabled === true ||
-        settings.serviceChargeEnabled === true
+        settings.taxEnabled !== false ||
+        settings.serviceChargeEnabled !== false
       ) {
         throw new Error(
           "This order version requires initialized settings with tax and service charge disabled."
@@ -245,12 +259,14 @@ export async function createDirectOrder({
         tableName = table.name;
       }
 
+      step = "category reads";
       const categories = await Promise.all(productSnapshots.map((snapshot) => {
         const categoryId = snapshot.data()?.categoryId;
         if (!validateId(categoryId)) throw new Error("A selected product has no valid category.");
         return getDocFromServer(doc(restaurantRef, "categories", categoryId));
       }));
 
+      step = "validate order lines";
       const orderItems = items.map(
         (item, index) => {
           const snapshot =
@@ -429,6 +445,7 @@ export async function createDirectOrder({
         updatedAt: serverTimestamp(),
       };
 
+      step = tableRef ? "atomic order, ticket, and table commit" : "atomic order and ticket commit";
       transaction.set(orderRef, order);
 
       transaction.set(ticketRef, ticket);
@@ -450,5 +467,5 @@ export async function createDirectOrder({
         total,
       };
     }
-  );
+  ).catch(reportFailure);
 }
