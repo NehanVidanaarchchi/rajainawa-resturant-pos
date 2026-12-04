@@ -35,7 +35,7 @@ export default function ActiveOrder({
   );
 }
 
-export function ActiveOrderDetails({ orderState, isOnline, onCheckout, checkoutBlocked = false }) {
+export function ActiveOrderDetails({ orderState, isOnline, onCheckout, onPrintBill, checkoutBlocked = false }) {
   const {
     order,
     tickets,
@@ -240,11 +240,17 @@ export function ActiveOrderDetails({ orderState, isOnline, onCheckout, checkoutB
 
       {onCheckout && order.paymentStatus === "unpaid" && order.status !== "cancelled" && (
         <>
+          <div className="active-order-billing-actions">
+          {onPrintBill && (
+            <button type="button" className="management-secondary" disabled={!isOnline || fromCache}
+              onClick={() => onPrintBill(order.id)}>Preview unpaid bill</button>
+          )}
           <button type="button" className="management-primary checkout-submit"
             disabled={!readyForCheckout || !isOnline || fromCache || Boolean(busy) || checkoutBlocked}
             onClick={() => onCheckout(order)}>
             <ReceiptText size={18} /> Proceed to checkout
           </button>
+          </div>
           <p className="payment-help">
             {!readyForCheckout ? "Mark all kitchen tickets as served before checkout."
               : checkoutBlocked ? "Send or clear the additional-food draft before checkout."

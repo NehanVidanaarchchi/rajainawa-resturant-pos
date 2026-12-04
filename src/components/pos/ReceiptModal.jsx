@@ -17,7 +17,7 @@ import {
 import toast from "react-hot-toast";
 
 import {
-  getReceipt,
+  getReceipt, getUnpaidBill,
 } from "../../services/receiptService";
 
 import {
@@ -31,6 +31,7 @@ import "../../styles/receipt.css";
 export default function ReceiptModal({
   restaurantId,
   paymentId,
+  orderId,
   onClose,
 }) {
   const { user } = useAuth();
@@ -56,9 +57,9 @@ export default function ReceiptModal({
   useEffect(() => {
     let active = true;
 
-    getReceipt(
+    (orderId ? getUnpaidBill : getReceipt)(
       restaurantId,
-      paymentId,
+      orderId || paymentId,
       userId
     )
       .then((result) => {
@@ -90,6 +91,7 @@ export default function ReceiptModal({
   }, [
     restaurantId,
     paymentId,
+    orderId,
     userId,
     reload,
   ]);
@@ -114,17 +116,17 @@ export default function ReceiptModal({
   }
 
   return (
-    <ManagementDialog label="Customer receipt" className="receipt-modal" busy={printing} onClose={onClose}>
+    <ManagementDialog label={orderId ? "Unpaid bill" : "Customer receipt"} className="receipt-modal" busy={printing} onClose={onClose}>
 
         <div className="management-modal-header">
 
           <div>
             <h2 id="receipt-title">
-              Customer receipt
+              {orderId ? "Unpaid bill" : "Customer receipt"}
             </h2>
 
             <p>
-              Preview and print restaurant receipt.
+              {orderId ? "Preview the bill before payment." : "Preview and print the paid receipt."}
             </p>
           </div>
 
@@ -256,7 +258,7 @@ export default function ReceiptModal({
 
                   {printing
                     ? "Opening printer..."
-                    : "Print receipt"}
+                    : orderId ? "Print bill" : "Print receipt"}
                 </button>
 
               </div>

@@ -227,6 +227,19 @@ async function readReceipt(
   };
 }
 
+export async function getUnpaidBill(restaurantId, orderId, userId) {
+  validateRestaurantId(restaurantId);
+  if (!userId || auth.currentUser?.uid !== userId) throw new Error("Sign in to print this bill.");
+  const snapshot = await getDocFromServer(doc(db, "restaurants", restaurantId, "orders", orderId));
+  const order = snapshot.data();
+  if (order?.paymentStatus !== "unpaid" || order.status === "cancelled" || !order.items?.length) {
+    throw new Error("This order no longer has an unpaid bill. Refresh the order.");
+  }
+  const receiptSettings = await getReceiptSettings(restaurantId);
+  if (auth.currentUser?.uid !== userId) throw new Error("Sign in to print this bill.");
+  return { ...order, unpaid: true, receiptSettings };
+}
+
 export async function getReceipt(restaurantId, paymentId, userId) {
   if (!userId || auth.currentUser?.uid !== userId) throw new Error("Sign in to view this receipt.");
   const key = JSON.stringify(["receipt", db.app.options.projectId, restaurantId, userId, paymentId]);

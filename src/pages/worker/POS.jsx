@@ -7,6 +7,7 @@ import DiningTables from "../../components/common/DiningTables";
 import ProductModal from "../../components/pos/ProductModal";
 import OrderCart from "../../components/pos/OrderCart";
 import CheckoutModal from "../../components/pos/CheckoutModal";
+import ReceiptModal from "../../components/pos/ReceiptModal";
 import ManagementDialog from "../../components/ManagementDialog";
 import { ActiveOrderDetails } from "../../components/pos/ActiveOrder";
 import { useAuth } from "../../context/useAuth";
@@ -74,6 +75,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [checkout, setCheckout] = useState(null);
+  const [billId, setBillId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const inFlight = useRef(false);
 
@@ -83,7 +85,6 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const activeOrderId = takeaway ? takeawayOrderId
     : table?.status === "occupied" ? table.activeOrderId : null;
   const orderState = useActiveOrder(restaurantId, activeOrderId);
-  const activeBill = orderState.order;
   const unavailable = !takeaway && (table?.status !== "available" || Boolean(table.activeOrderId));
   const draft = drafts.carts[selectedId] ?? emptyDraft;
   const pending = Boolean(draft.pendingId);
@@ -207,10 +208,10 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
           )}
           {activeOrderId && (
             <ActiveOrderDetails key={activeOrderId} orderState={orderState} isOnline={online}
-              onCheckout={activeBill?.requestFingerprint ? undefined : (order) => { if (!checkoutBlocked) setCheckout(order); }}
+              onCheckout={(order) => { if (!checkoutBlocked) setCheckout(order); }}
+              onPrintBill={setBillId}
               checkoutBlocked={checkoutBlocked} />
           )}
-          {activeBill?.requestFingerprint && <p className="management-notice">Checkout and additional tickets for direct orders are pending migration.</p>}
           {waitingForTable && <p className="management-notice" role="status">Waiting for the server to confirm table availability.</p>}
           {pending && <p className="management-notice" role="status">Check or retry the previous submission before changing this draft.</p>}
           {cached && online && <p className="management-notice">Showing cached information. Availability and prices are checked when you send the order.</p>}
@@ -330,6 +331,9 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
       {checkout && (
         <CheckoutModal order={checkout} isOnline={online && !checkoutBlocked} onClose={() => setCheckout(null)}
           onSuccess={back} />
+      )}
+      {billId && (
+        <ReceiptModal restaurantId={restaurantId} orderId={billId} onClose={() => setBillId(null)} />
       )}
     </section>
   );

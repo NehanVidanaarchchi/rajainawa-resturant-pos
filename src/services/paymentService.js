@@ -1,5 +1,6 @@
 import { httpsCallable } from "firebase/functions";
 import { doc, getDocFromServer } from "firebase/firestore";
+import { completeDirectPayment, paymentResult } from "./directPaymentService";
 
 import {
   db, functions,
@@ -20,11 +21,21 @@ export async function completePayment({
   reference,
   expectedTotal,
   expectedTicketCount,
+  direct,
+  restaurantId,
+  userId,
 }) {
   if (!orderId) {
     throw new Error(
       "Order ID is required."
     );
+  }
+
+  if (direct) {
+    return completeDirectPayment({
+      orderId, paymentMethod, amountReceived, discountType, discountValue, reference,
+      expectedTotal, expectedTicketCount, restaurantId, userId,
+    });
   }
 
   const result =
@@ -45,6 +56,5 @@ export async function completePayment({
 export async function findPayment(restaurantId, orderId) {
   const snapshot = await getDocFromServer(doc(db, "restaurants", restaurantId, "payments", orderId));
   if (!snapshot.exists()) return null;
-  const { receiptNumber, total, changeAmount, paymentMethod, amountReceived, tableId } = snapshot.data();
-  return { paymentId: snapshot.id, alreadyPaid: true, receiptNumber, total, changeAmount, paymentMethod, amountReceived, tableReleased: Boolean(tableId) };
+  return paymentResult(snapshot.id, snapshot.data(), true);
 }

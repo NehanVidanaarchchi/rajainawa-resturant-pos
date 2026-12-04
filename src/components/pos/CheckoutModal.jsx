@@ -61,7 +61,7 @@ export default function CheckoutModal({
   onClose,
   onSuccess,
 }) {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
 
   const canDiscount =
     profile?.role === "admin";
@@ -93,6 +93,7 @@ export default function CheckoutModal({
 
   const [uncertain, setUncertain] =
     useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const busyRef = useRef(false);
 
@@ -169,22 +170,13 @@ export default function CheckoutModal({
   const fieldsLocked =
     processing || uncertain;
 
-  async function handlePayment(event) {
-    event.preventDefault();
-
+  async function handlePayment() {
     if (!canSubmit || busyRef.current) {
       return;
     }
 
-    const confirmed = window.confirm(
-      uncertain
-        ? "Check or retry the previous payment submission?"
-        : `Confirm ${formatCurrency(payable)} payment?`
-    );
-
-    if (!confirmed) return;
-
     busyRef.current = true;
+    setConfirming(false);
 
     try {
       setProcessing(true);
@@ -192,7 +184,7 @@ export default function CheckoutModal({
 
       const existing = await findPayment(profile.restaurantId, order.id);
       const scope = { projectId: db.app.options.projectId, restaurantId: profile.restaurantId };
-      const payment = existing ?? await withCheckoutGuard(scope, order, () => completePayment({
+      const submitPayment = () => completePayment({
           orderId: order.id,
 
           paymentMethod: method,
@@ -221,7 +213,13 @@ export default function CheckoutModal({
           expectedTotal:
             originalTotalCents / 100,
           expectedTicketCount: order.ticketCount,
-        }));
+          direct: Boolean(order.requestFingerprint),
+          restaurantId: profile.restaurantId,
+          userId: user.uid,
+        });
+      const payment = existing ?? await (order.requestFingerprint
+        ? submitPayment()
+        : withCheckoutGuard(scope, order, submitPayment));
 
       setResult(payment);
       setUncertain(false);
@@ -240,6 +238,7 @@ export default function CheckoutModal({
       );
 
       const rejectedCodes = [
+        "invalid-argument", "permission-denied", "failed-precondition",
         "functions/invalid-argument",
         "functions/permission-denied",
         "functions/failed-precondition",
@@ -379,6 +378,7 @@ export default function CheckoutModal({
   }
 
   return (
+    <>
     <ManagementDialog label="Checkout" className="checkout-modal" busy={processing} onClose={onClose}>
 
         <div className="management-modal-header">
@@ -409,7 +409,10 @@ export default function CheckoutModal({
 
         <form
           className="checkout-content"
-          onSubmit={handlePayment}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSubmit) setConfirming(true);
+          }}
         >
 
           {!isOnline && (
@@ -736,5 +739,20 @@ export default function CheckoutModal({
         </form>
 
       </ManagementDialog>
+      {confirming && (
+        <ManagementDialog label="Confirm payment" onClose={() => setConfirming(false)}>
+          <header className="management-modal-header"><h2>Confirm payment</h2></header>
+          <div className="management-modal-body">
+            <p>{uncertain ? "Check or retry the previous payment?" : `Record a payment of ${formatCurrency(payable)}?`}</p>
+          </div>
+          <footer className="management-modal-footer">
+            <button type="button" className="management-secondary" autoFocus onClick={() => setConfirming(false)}>Cancel</button>
+            <button type="button" className="management-primary" disabled={!canSubmit} onClick={handlePayment}>
+              {uncertain ? "Check or retry" : "Record payment"}
+            </button>
+          </footer>
+        </ManagementDialog>
+      )}
+    </>
   );
 }

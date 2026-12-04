@@ -374,6 +374,108 @@ service cloud.firestore {
         && directTicketStep(rid, before.status, after.status)
         && directTicketEvent(after, after.diff(before).affectedKeys());
     }
+    function paymentPath(rid, oid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/payments/$(oid);
+    }
+
+    function datePart(n) {
+      return (n < 10 ? "0" : "") + string(n);
+    }
+
+    function paymentDay() {
+      let local = request.time + duration.value(19800, "s");
+      return string(local.year()) + "-" + datePart(local.month()) + "-" + datePart(local.day());
+    }
+
+    function validDiscount(p, subtotal) {
+      return p.discountInput is int && p.discountInput >= 0
+        && p.discountCents is int && p.discountCents >= 0 && p.discountCents < subtotal
+        && p.discountValue == p.discountInput / 100.0 && p.discountAmount == p.discountCents / 100.0
+        && p.discountApprovedBy == (p.discountCents > 0 ? request.auth.uid : null)
+        && (
+          (p.discountType == "none" && p.discountInput == 0 && p.discountCents == 0)
+          || (userProfile().role == "admin" && (
+            (p.discountType == "fixed" && p.discountCents == p.discountInput)
+            || (p.discountType == "percentage" && p.discountInput < 10000
+              && p.discountCents == int((subtotal * p.discountInput + 5000) / 10000))
+          ))
+        );
+    }
+
+    function validPaymentAmounts(p, order) {
+      let subtotal = order.totalCents;
+      return p.subtotal == order.total && p.originalTotal == order.total
+        && validDiscount(p, subtotal)
+        && p.totalCents == subtotal - p.discountCents && p.total == p.totalCents / 100.0
+        && p.receivedCents is int && p.receivedCents >= p.totalCents && p.receivedCents <= 100000000000
+        && p.changeCents == p.receivedCents - p.totalCents
+        && p.amountReceived == p.receivedCents / 100.0 && p.changeAmount == p.changeCents / 100.0
+        && ((p.paymentMethod == "cash" && p.reference == "")
+          || (p.paymentMethod in ["card", "transfer"] && p.receivedCents == p.totalCents
+            && p.reference is string && p.reference.size() > 0 && p.reference.size() <= 120));
+    }
+
+    function validPaymentReceipt(rid, p) {
+      let path = /databases/$(database)/documents/restaurants/$(rid)/settings/receipt;
+      return exists(path) ? p.receiptSettings == get(path).data : !p.keys().hasAny(["receiptSettings"]);
+    }
+
+    function paidOrderLink(oid, order) {
+      return order.status == "completed" && order.paymentStatus == "paid"
+        && order.paymentId == oid && order.paidAt == request.time && order.updatedAt == request.time;
+    }
+
+    function releasedTable(rid, tableId) {
+      let table = getAfter(tablePath(rid, tableId)).data;
+      return table.activeOrderId == null && table.status == "available" && table.updatedAt == request.time;
+    }
+
+    function validDirectPayment(rid, oid, p) {
+      let order = get(orderPath(rid, oid)).data;
+      let ticket = get(ticketPath(rid, oid)).data;
+      return p.keys().hasOnly([
+          "orderId", "receiptNumber", "restaurantId", "businessDate", "orderNumber", "orderType",
+          "tableId", "tableName", "items", "receiptSettings", "subtotal", "originalTotal", "total",
+          "totalCents", "discountType", "discountInput", "discountValue", "discountCents", "discountAmount",
+          "paymentMethod", "receivedCents", "changeCents", "amountReceived", "changeAmount", "reference",
+          "currency", "status", "cashierName", "processedBy", "discountApprovedBy", "createdAt"
+        ])
+        && order.requestFingerprint is string && order.status == "served" && order.paymentStatus == "unpaid"
+        && order.ticketCount == 1 && ticket.orderId == oid && ticket.status == "served"
+        && p.orderId == oid && p.restaurantId == rid && p.receiptNumber == "RCPT-" + oid
+        && p.orderNumber == order.orderNumber && p.items == order.items && p.orderType == order.orderType
+        && p.tableId == order.tableId && p.tableName == order.tableName
+        && p.processedBy == request.auth.uid && p.cashierName == userProfile().get("name", userProfile().username)
+        && p.currency == "LKR" && p.status == "completed" && p.createdAt == request.time
+        && p.businessDate == paymentDay()
+        && !exists(/databases/$(database)/documents/restaurants/$(rid)/cashClosings/$(p.businessDate))
+        && validPaymentAmounts(p, order) && validPaymentReceipt(rid, p)
+        && paidOrderLink(oid, getAfter(orderPath(rid, oid)).data)
+        && (order.tableId == null || releasedTable(rid, order.tableId));
+    }
+
+    function newPayment(rid, oid) {
+      let path = paymentPath(rid, oid);
+      return !exists(path) && getAfter(path).data.createdAt == request.time;
+    }
+
+    function validPaidOrder(rid, oid, before, after) {
+      return before.requestFingerprint is string && before.status == "served" && before.paymentStatus == "unpaid"
+        && after.diff(before).affectedKeys().hasOnly(["status", "paymentStatus", "paymentId", "paidTotal", "paidAt", "updatedAt"])
+        && paidOrderLink(oid, after) && newPayment(rid, oid)
+        && after.paidTotal == getAfter(paymentPath(rid, oid)).data.total;
+    }
+
+    function validPaidTableRelease(rid, id, before, after) {
+      let oid = before.activeOrderId;
+      let path = orderPath(rid, oid);
+      let order = get(path).data;
+      return before.status == "occupied" && order.tableId == id && order.status == "served" && order.paymentStatus == "unpaid"
+        && after.diff(before).affectedKeys().hasOnly(["status", "activeOrderId", "updatedAt"])
+        && after.status == "available" && after.activeOrderId == null && after.updatedAt == request.time
+        && paidOrderLink(oid, getAfter(path).data) && newPayment(rid, oid);
+    }
+
     match /users/{userId} {
 
       allow get: if (isStaffAuthenticated() && request.auth.uid == userId) || canReadStaff(resource.data);
@@ -466,6 +568,8 @@ service cloud.firestore {
           && validTableUpdate(resource.data, request.resource.data);
         allow update: if canManageOrders(restaurantId) && request.resource.data.activeOrderId is string
           && validTableOccupancy(restaurantId, tableId, resource.data, request.resource.data);
+        allow update: if canManageOrders(restaurantId) && resource.data.activeOrderId is string
+          && validPaidTableRelease(restaurantId, tableId, resource.data, request.resource.data);
         allow delete: if false;
       }
 
@@ -473,6 +577,8 @@ service cloud.firestore {
         allow create: if canManageOrders(restaurantId) && directOrderSetup(restaurantId)
           && validNewOrder(restaurantId, orderId, request.resource.data);
         allow update: if directOrderStatusUpdate(restaurantId, orderId, resource.data, request.resource.data);
+        allow update: if canManageOrders(restaurantId)
+          && validPaidOrder(restaurantId, orderId, resource.data, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
       }
@@ -484,6 +590,7 @@ service cloud.firestore {
       }
 
       match /payments/{paymentId} {
+        allow create: if canManageOrders(restaurantId) && validDirectPayment(restaurantId, paymentId, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
       }

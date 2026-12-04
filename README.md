@@ -80,7 +80,9 @@ The v2.0 test build sends initial dine-in and takeaway orders directly to Firest
 
 For a direct order, kitchen staff can start preparation and mark the ticket ready. A cashier or administrator can mark it served. The ticket and order change status together. The legacy multiple-ticket workflow uses its existing callable.
 
-Use a test restaurant with the updated Firestore rules. Additional tickets, checkout and table release, inventory deduction, and financial writes require later migration work. Keep any previously queued orders intact and reconcile them before switching a cashier device.
+In the POS, open an active bill to preview and print it before payment. Once its single ticket is served, checkout records cash, card, or bank transfer and releases a dine-in table atomically. Only administrators can apply discounts. Paid receipts can be reprinted from **Payments**. Card and transfer entries record payments received externally.
+
+Use a test restaurant with the updated Firestore rules. Additional tickets, inventory deduction, expenses, and cash closing require later migration work. Keep any previously queued orders intact and reconcile them before switching a cashier device.
 
 ### Legacy offline ordering
 

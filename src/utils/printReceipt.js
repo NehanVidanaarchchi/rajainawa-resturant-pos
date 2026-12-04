@@ -249,7 +249,7 @@ export function createReceiptHTML(
               : ""}
 
             <p class="receipt-title">
-              CUSTOMER RECEIPT
+              ${receipt.unpaid ? "UNPAID BILL" : "CUSTOMER RECEIPT"}
             </p>
 
           </header>
@@ -257,7 +257,7 @@ export function createReceiptHTML(
           <div class="divider"></div>
 
           <div class="meta">
-            ${line("Receipt", receipt.receiptNumber)}
+            ${receipt.unpaid ? "" : line("Receipt", receipt.receiptNumber)}
             ${line("Order", receipt.orderNumber)}
             ${line("Date", receiptDate(receipt.createdAt))}
             ${line("Table", receipt.tableName)}
@@ -274,12 +274,13 @@ export function createReceiptHTML(
 
           ${line("Subtotal", receiptMoney(receipt.subtotal))}
 
-          ${line("Discount", receiptMoney(receipt.discountAmount))}
+          ${receipt.unpaid ? "" : line("Discount", receiptMoney(receipt.discountAmount))}
 
           <div class="divider"></div>
 
           ${line("TOTAL LKR", receiptMoney(receipt.total), "total")}
 
+          ${receipt.unpaid ? line("Status", "PAYMENT OUTSTANDING") : `
           ${line(
             "Payment",
             paymentMethodLabel(receipt.paymentMethod)
@@ -297,6 +298,7 @@ export function createReceiptHTML(
           ${receipt.reference
             ? line("Reference", receipt.reference)
             : ""}
+          `}
 
           <div class="divider"></div>
 
