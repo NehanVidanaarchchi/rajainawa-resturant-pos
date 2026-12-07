@@ -243,60 +243,6 @@
   padding: 0;
 }
 
-/* KEYPAD */
-
-.login-keypad {
-  display: grid;
-
-  grid-template-columns: repeat(3, 1fr);
-
-  gap: 10px;
-}
-
-.login-key {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  height: 55px;
-
-  background: var(--surface-inset);
-
-  border: 1px solid var(--border);
-  border-radius: 10px;
-
-  color: var(--text-primary);
-
-  font-family: inherit;
-  font-size: 22px;
-  font-weight: 500;
-
-  cursor: pointer;
-
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.login-key:hover:not(:disabled) {
-  background: var(--surface-sage);
-  border-color: #526e5a;
-}
-
-.login-key:active:not(:disabled) {
-  background: var(--border-success);
-}
-
-.login-key:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.login-clear {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
 /* ERRORS AND OFFLINE */
 
 .login-error {
@@ -406,10 +352,6 @@
   .login-card {
     padding: 24px;
     border-radius: 16px;
-  }
-
-  .login-key {
-    height: 52px;
   }
 
   .login-brand h1 {

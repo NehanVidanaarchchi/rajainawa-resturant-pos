@@ -6,6 +6,7 @@ import {
 } from "firebase/firestore";
 
 import { db, firestoreDebug } from "../config/firebase";
+import { calculateEligibleCents } from "./serviceChargeService";
 
 import {
   requireCashier,
@@ -259,100 +260,8 @@ export async function createDirectOrder({
         tableName = table.name;
       }
 
-      step = "category reads";
-      const categories = await Promise.all(productSnapshots.map((snapshot) => {
-        const categoryId = snapshot.data()?.categoryId;
-        if (!validateId(categoryId)) throw new Error("A selected product has no valid category.");
-        return getDocFromServer(doc(restaurantRef, "categories", categoryId));
-      }));
-
       step = "validate order lines";
-      const orderItems = items.map(
-        (item, index) => {
-          const snapshot =
-            productSnapshots[index];
-
-          if (!snapshot.exists()) {
-            throw new Error(
-              "A selected product no longer exists."
-            );
-          }
-
-          const product = snapshot.data();
-          const category = categories[index].data();
-          if (category?.active !== true || category.archived === true) {
-            throw new Error("A selected food category is unavailable.");
-          }
-
-          if (
-            product.active === false || product.archived === true ||
-            product.available !== true
-          ) {
-            throw new Error(
-              `${product.name} is unavailable.`
-            );
-          }
-
-          const variants = Array.isArray(
-            product.variants
-          )
-            ? product.variants
-            : [];
-
-          const variantIndex =
-            variants.findIndex(
-              (variant) =>
-                (variant.id ?? variant.name?.toLowerCase()) === item.variantId && variant.enabled !== false
-            );
-
-          if (variantIndex < 0) {
-            throw new Error(
-              "Selected food size is unavailable."
-            );
-          }
-
-          const variant = variants[variantIndex];
-
-          const unitPriceCents =
-            toCents(variant.price);
-
-          if (
-            toCents(item.unitPrice) !==
-            unitPriceCents
-          ) {
-            throw new Error(
-              `${product.name} price has changed. Refresh the cart.`
-            );
-          }
-
-          const lineTotalCents =
-            unitPriceCents * item.quantity;
-
-          return {
-            productId: item.productId,
-
-            productName: product.name, categoryId: product.categoryId,
-
-            variantId: item.variantId,
-
-            variantName: variant.name,
-
-            variantIndex,
-
-            unitPrice: unitPriceCents / 100,
-
-            quantity: item.quantity,
-
-            lineTotal: lineTotalCents / 100,
-
-            unitPriceCents,
-
-            lineTotalCents,
-
-            ticketId: requestId,
-          };
-        }
-      );
+      const orderItems = await priceDirectItems(restaurantRef, items, requestId, productSnapshots);
 
       const totalCents = orderItems.reduce(
         (sum, item) =>
@@ -404,9 +313,10 @@ export async function createDirectOrder({
 
         createdBy: cashier.uid,
 
-        cashierName: cashier.name || cashier.username,
+        cashierName: Object.hasOwn(cashier, "name") ? cashier.name : cashier.username,
 
         ticketCount: 1,
+        serviceEligibleCents: calculateEligibleCents(orderItems),
 
         requestFingerprint: fingerprint,
 
@@ -436,7 +346,7 @@ export async function createDirectOrder({
 
         status: "pending",
 
-        cashierName: cashier.name || cashier.username,
+        cashierName: order.cashierName,
 
         createdBy: cashier.uid,
 
@@ -468,4 +378,105 @@ export async function createDirectOrder({
       };
     }
   ).catch(reportFailure);
+}
+
+export async function priceDirectItems(restaurantRef, items, requestId, productSnapshots) {
+  productSnapshots ??= await Promise.all(items.map((item) =>
+    getDocFromServer(doc(restaurantRef, "products", item.productId)),
+  ));
+
+  const categories = await Promise.all(productSnapshots.map((snapshot) => {
+    const categoryId = snapshot.data()?.categoryId;
+    if (!validateId(categoryId)) throw new Error("A selected product has no valid category.");
+    return getDocFromServer(doc(restaurantRef, "categories", categoryId));
+  }));
+
+
+  return items.map(
+    (item, index) => {
+      const snapshot =
+        productSnapshots[index];
+
+      if (!snapshot.exists()) {
+        throw new Error(
+          "A selected product no longer exists."
+        );
+      }
+
+      const product = snapshot.data();
+      const category = categories[index].data();
+      if (category?.active !== true || category.archived === true) {
+        throw new Error("A selected food category is unavailable.");
+      }
+
+      if (
+        product.active === false || product.archived === true ||
+        product.available !== true
+      ) {
+        throw new Error(
+          `${product.name} is unavailable.`
+        );
+      }
+
+      const variants = Array.isArray(
+        product.variants
+      )
+        ? product.variants
+        : [];
+
+      const variantIndex =
+        variants.findIndex(
+          (variant) =>
+            (variant.id ?? variant.name?.toLowerCase()) === item.variantId && variant.enabled !== false
+        );
+
+      if (variantIndex < 0) {
+        throw new Error(
+          "Selected food size is unavailable."
+        );
+      }
+
+      const variant = variants[variantIndex];
+
+      const unitPriceCents =
+        toCents(variant.price);
+
+      if (
+        toCents(item.unitPrice) !==
+        unitPriceCents
+      ) {
+        throw new Error(
+          `${product.name} price has changed. Refresh the cart.`
+        );
+      }
+
+      const lineTotalCents =
+        unitPriceCents * item.quantity;
+
+      return {
+        productId: item.productId,
+
+        productName: product.name, categoryId: product.categoryId,
+
+        variantId: item.variantId,
+
+        variantName: variant.name,
+
+        variantIndex,
+
+        unitPrice: unitPriceCents / 100,
+
+        quantity: item.quantity,
+
+        lineTotal: lineTotalCents / 100,
+
+        unitPriceCents,
+
+        lineTotalCents,
+
+        ticketId: requestId,
+        serviceChargeEligible: product.serviceChargeEligible === true,
+      };
+    }
+  );
 }

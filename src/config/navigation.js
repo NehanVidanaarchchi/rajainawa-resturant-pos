@@ -58,7 +58,6 @@ export const navigation = {
       path: "/admin/inventory",
       icon: Package,
     },
-    { label: "Recipes", path: "/admin/recipes", icon: ChefHat },
     { label: "Stock movements", path: "/admin/stock-movements", icon: History },
     {
       label: "Sales Reports",

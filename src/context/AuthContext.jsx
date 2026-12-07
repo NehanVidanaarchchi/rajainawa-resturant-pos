@@ -16,6 +16,7 @@ import {
 } from "firebase/firestore";
 
 import { auth, db } from "../config/firebase";
+import { leavePOSFullscreen } from "../utils/posFullscreen";
 
 import { AuthContext } from "./authStore";
 
@@ -352,6 +353,7 @@ export function AuthProvider({ children }) {
 
   async function logout() {
     await signOut(auth);
+    await leavePOSFullscreen();
 
     setUser(null);
     setProfile(null);

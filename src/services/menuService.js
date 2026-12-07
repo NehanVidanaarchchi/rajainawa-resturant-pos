@@ -74,6 +74,7 @@ export function saveProduct(restaurantId, data, id) {
     imageUrl: data.imageUrl || "",
     variants,
     available: data.available === true,
+    serviceChargeEligible: data.serviceChargeEligible === true,
   }, id);
 }
 

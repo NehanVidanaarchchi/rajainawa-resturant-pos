@@ -10,7 +10,6 @@ import Orders from "./pages/admin/Orders";
 import Payments from "./pages/admin/Payments";
 import Settings from "./pages/admin/Settings";
 import Inventory from "./pages/admin/Inventory";
-import Recipes from "./pages/admin/Recipes";
 import StockMovements from "./pages/admin/StockMovements";
 import Reports from "./pages/admin/Reports";
 import Expenses from "./pages/admin/Expenses";
@@ -32,7 +31,6 @@ const modulePages = {
   "/admin/payments": Payments,
   "/admin/settings": Settings,
   "/admin/inventory": Inventory,
-  "/admin/recipes": Recipes,
   "/admin/stock-movements": StockMovements,
   "/admin/reports": Reports,
   "/admin/expenses": Expenses,

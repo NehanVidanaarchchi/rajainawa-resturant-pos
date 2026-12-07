@@ -47,10 +47,11 @@ export function ActiveOrderDetails({ orderState, isOnline, onCheckout, onPrintBi
   const [busy, setBusy] =
     useState(null);
 
-  const readyForCheckout = order?.schemaVersion === 2 &&
-    order.status === "served" && order.paymentStatus === "unpaid" &&
+  const paidTakeaway = order?.orderType === "takeaway" && order.paymentStatus === "paid";
+  const readyForCheckout = order?.schemaVersion === 2 && order.paymentStatus === "unpaid" &&
+    ((order.orderType === "takeaway" && order.requestFingerprint) || (order.status === "served" &&
     tickets.length > 0 && tickets.length === order.ticketCount &&
-    tickets.every(({ status }) => status === "served");
+    tickets.every(({ status }) => status === "served")));
 
   async function handleServed(ticketId) {
     if (
@@ -181,7 +182,7 @@ export function ActiveOrderDetails({ orderState, isOnline, onCheckout, onPrintBi
               </div>
             ))}
 
-            {ticket.status === "ready" && order.paymentStatus === "unpaid" &&
+            {ticket.status === "ready" && (order.paymentStatus === "unpaid" || paidTakeaway) &&
               !["completed", "cancelled"].includes(order.status) && (
               <button
                 className="management-primary"

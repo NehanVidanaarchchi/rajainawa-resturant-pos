@@ -1,6 +1,7 @@
 import {
   useState,
   useRef,
+  useEffect,
 } from "react";
 
 import {
@@ -13,6 +14,7 @@ import {
   CheckCircle2,
   LoaderCircle,
   Printer,
+  Check,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -34,8 +36,10 @@ import ManagementDialog from "../ManagementDialog";
 import ReceiptModal from "./ReceiptModal";
 import { db } from "../../config/firebase";
 import { withCheckoutGuard } from "../../services/offlineOrderService";
+import { calculateServiceCharge, getServiceChargeSettings } from "../../services/serviceChargeService";
 import "../../styles/management.css";
 import "../../styles/payment.css";
+import "../../styles/service-charge.css";
 
 const paymentMethods = [
   {
@@ -94,6 +98,20 @@ export default function CheckoutModal({
   const [uncertain, setUncertain] =
     useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [chargeSettings, setChargeSettings] = useState(null);
+  const [chargeError, setChargeError] = useState(false);
+  const [applyServiceCharge, setApplyServiceCharge] = useState(false);
+  const direct = Boolean(order.requestFingerprint);
+  const eligibleCents = order.serviceEligibleCents ?? 0;
+
+  useEffect(() => {
+    if (!direct || !isOnline || eligibleCents <= 0) return;
+    let active = true;
+    getServiceChargeSettings(profile.restaurantId).then((settings) => {
+      if (active) { setChargeSettings(settings); setChargeError(false); }
+    }).catch(() => { if (active) setChargeError(true); });
+    return () => { active = false; };
+  }, [direct, isOnline, eligibleCents, profile.restaurantId]);
 
   const busyRef = useRef(false);
 
@@ -108,11 +126,11 @@ export default function CheckoutModal({
     enteredDiscount < 0 ||
     (
       discountType === "percentage" &&
-      enteredDiscount > 100
+      enteredDiscount >= 100
     ) ||
     (
       discountType === "fixed" &&
-      toCents(enteredDiscount) >
+      toCents(enteredDiscount) >=
         originalTotalCents
     );
 
@@ -131,9 +149,16 @@ export default function CheckoutModal({
     }
   }
 
+  const configuredRateBps = chargeSettings?.rateBps;
+  const canApplyServiceCharge = direct && isOnline && !chargeError &&
+    chargeSettings?.enabled === true && Number.isInteger(configuredRateBps) &&
+    configuredRateBps > 0 && eligibleCents > 0;
+  const serviceChargeRateBps = canApplyServiceCharge ? configuredRateBps : 0;
+  const serviceChargeSelected = canApplyServiceCharge && applyServiceCharge;
+  const chargeCents = serviceChargeSelected ? calculateServiceCharge(eligibleCents, serviceChargeRateBps) : 0;
   const payableCents =
     originalTotalCents -
-    discountCents;
+    discountCents + chargeCents;
 
   const payable =
     payableCents / 100;
@@ -160,7 +185,7 @@ export default function CheckoutModal({
     isOnline &&
     !processing &&
     !invalidDiscount &&
-    payableCents > 0 &&
+    originalTotalCents > discountCents &&
     !insufficientCash &&
     (
       method === "cash" ||
@@ -213,7 +238,9 @@ export default function CheckoutModal({
           expectedTotal:
             originalTotalCents / 100,
           expectedTicketCount: order.ticketCount,
-          direct: Boolean(order.requestFingerprint),
+          direct,
+          applyServiceCharge: serviceChargeSelected,
+          expectedServiceChargeRateBps: serviceChargeRateBps,
           restaurantId: profile.restaurantId,
           userId: user.uid,
         });
@@ -347,7 +374,7 @@ export default function CheckoutModal({
 
               {result.tableReleased
                 ? "Order completed and table released"
-                : "Takeaway order completed"}
+                : "Takeaway payment recorded"}
             </div>
 
             <button
@@ -538,7 +565,7 @@ export default function CheckoutModal({
               </div>
             )}
 
-            {invalidDiscount && (
+            {(invalidDiscount || originalTotalCents <= discountCents) && (
               <p className="checkout-error">
                 Enter a valid discount.
               </p>
@@ -554,6 +581,33 @@ export default function CheckoutModal({
               </strong>
             </div>
 
+            {direct && (
+              <>
+                <label className="service-charge-option">
+                  <input className="service-charge-input" type="checkbox"
+                    checked={serviceChargeSelected}
+                    disabled={fieldsLocked || !canApplyServiceCharge}
+                    aria-describedby="checkout-service-charge-help"
+                    onChange={(event) => setApplyServiceCharge(event.target.checked)} />
+                  <span className="service-charge-tick" aria-hidden="true"><Check size={17} /></span>
+                  <strong>Apply service charge{serviceChargeRateBps > 0 ? ` (${serviceChargeRateBps / 100}%)` : ""}</strong>
+                  <span className="service-charge-amount" aria-hidden="true">
+                    {formatCurrency(calculateServiceCharge(eligibleCents, serviceChargeRateBps) / 100)}
+                  </span>
+                </label>
+                <p id="checkout-service-charge-help" className="payment-help">
+                  {eligibleCents <= 0 ? "This bill has no eligible items."
+                    : chargeError ? "Service charge settings could not be loaded."
+                      : serviceChargeRateBps > 0 ? `Optional. Applies to ${formatCurrency(eligibleCents / 100)} of eligible food.`
+                        : chargeSettings ? "Service charge is disabled in Settings." : "Loading service charge settings…"}
+                </p>
+                {serviceChargeSelected && (
+                  <div className="payment-detail-row">
+                    <span>Service charge added</span><strong>{formatCurrency(chargeCents / 100)}</strong>
+                  </div>
+                )}
+              </>
+            )}
             <div className="checkout-total">
               <span>Amount payable</span>
 

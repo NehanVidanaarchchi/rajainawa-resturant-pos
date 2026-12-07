@@ -8,6 +8,7 @@ import ProductModal from "../../components/pos/ProductModal";
 import OrderCart from "../../components/pos/OrderCart";
 import CheckoutModal from "../../components/pos/CheckoutModal";
 import ReceiptModal from "../../components/pos/ReceiptModal";
+import TakeawayOrders from "../../components/pos/TakeawayOrders";
 import ManagementDialog from "../../components/ManagementDialog";
 import { ActiveOrderDetails } from "../../components/pos/ActiveOrder";
 import { useAuth } from "../../context/useAuth";
@@ -17,7 +18,7 @@ import useActiveOrder from "../../hooks/useActiveOrder";
 import usePOSCart from "../../hooks/usePOSCart";
 import useRestaurantCollection from "../../hooks/useRestaurantCollection";
 import useTables from "../../hooks/useTables";
-import { submitDirectOrder } from "../../services/orderService";
+import { appendDirectItems, submitDirectOrder } from "../../services/orderService";
 import { MAX_LINES } from "../../services/directOrderService";
 import { calculateCartTotal, formatCurrency, toCents } from "../../utils/currency";
 import "../../styles/management.css";
@@ -65,10 +66,11 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const tableState = useTables(restaurantId);
   const products = useRestaurantCollection(restaurantId, "products");
   const categories = useRestaurantCollection(restaurantId, "categories");
-  const takeawayOrders = useRestaurantCollection(takeaway ? restaurantId : null, "orders");
+  const takeawayOrders = useRestaurantCollection(takeaway ? restaurantId : null, "orders", { orderType: "takeaway" });
   const drafts = usePOSCart(db.app.options.projectId, restaurantId, userId);
   const [tableId, setTableId] = useState(null);
   const [takeawayOrderId, setTakeawayOrderId] = useState("");
+  const [takeawayEditor, setTakeawayEditor] = useState(false);
   const [productId, setProductId] = useState(null);
   const [categoryId, setCategoryId] = useState("all");
   const [search, setSearch] = useState("");
@@ -76,18 +78,24 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const [adding, setAdding] = useState(false);
   const [checkout, setCheckout] = useState(null);
   const [billId, setBillId] = useState(null);
+  const [receiptId, setReceiptId] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
   const inFlight = useRef(false);
 
-  const selectedId = takeaway ? "takeaway" : tableId;
+  const selectedId = takeaway ? (takeawayEditor ? takeawayOrderId || "takeaway" : null) : tableId;
   const table = tableState.tables.find(({ id }) => id === tableId);
   const tableName = takeaway ? "Takeaway" : table?.name ?? "Dining table";
-  const activeOrderId = takeaway ? takeawayOrderId
+  const activeOrderId = takeaway ? (takeawayEditor ? takeawayOrderId : null)
     : table?.status === "occupied" ? table.activeOrderId : null;
   const orderState = useActiveOrder(restaurantId, activeOrderId);
-  const unavailable = !takeaway && (table?.status !== "available" || Boolean(table.activeOrderId));
+  const activeOrder = orderState.order;
+  const appendable = activeOrder?.requestFingerprint && activeOrder.paymentStatus === "unpaid" &&
+    ["pending", "preparing", "ready", "served"].includes(activeOrder.status) &&
+    activeOrder.ticketCount < 50 && !orderState.fromCache && !orderState.error;
+  const unavailable = activeOrderId ? !appendable : !takeaway && table?.status !== "available";
   const draft = drafts.carts[selectedId] ?? emptyDraft;
   const pending = Boolean(draft.pendingId);
+  const targetOrderId = pending ? draft.targetOrderId || null : activeOrderId || null;
   const locked = pending || busy || drafts.draftsLoading || Boolean(drafts.storageError);
   const overTicketLimit = draft.items.length > MAX_LINES;
   const activeCategories = categories.data.filter(({ active, archived }) => active && !archived);
@@ -113,19 +121,25 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     (pending || (!unavailable && !needsReview && !waitingForTable && !menuError));
   const draftMatchesConfirmation = confirmation?.tableId === selectedId &&
     confirmation?.pendingId === draft.pendingId &&
+    confirmation?.targetOrderId === targetOrderId &&
     confirmation?.items === JSON.stringify(draft.items);
   const retryConfirmation = Boolean(confirmation?.pendingId);
   const checkoutBlocked = busy || waitingForTable || drafts.draftsLoading || Boolean(drafts.storageError) ||
-    Object.values(drafts.carts).some((cart) => cart.pendingId || cart.items.length > 0);
+    (draft.pendingId || draft.items.length > 0);
 
   function back() {
-    if (takeaway) onLeaveTakeaway();
-    else {
-      setTableId(null);
-      setCategoryId("all");
-      setSearch("");
-      setProductId(null);
-    }
+    if (takeaway) {
+      setTakeawayEditor(false);
+      setTakeawayOrderId("");
+    } else setTableId(null);
+    setCategoryId("all");
+    setSearch("");
+    setProductId(null);
+  }
+
+  function openTakeaway(orderId = "") {
+    setTakeawayOrderId(orderId);
+    setTakeawayEditor(true);
   }
 
   async function saveDraft(operation) {
@@ -146,14 +160,16 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     let prepared;
     let confirmed = false;
     try {
-      prepared = await drafts.prepareSubmission(selectedId, draft.items);
-      const result = await submitDirectOrder({
-        restaurantId, userId, tableId: selectedId, items: prepared.items, requestId: prepared.pendingId,
-      });
+      prepared = await drafts.prepareSubmission(selectedId, draft.items, targetOrderId);
+      const input = { restaurantId, userId, items: prepared.items, requestId: prepared.pendingId };
+      const result = prepared.targetOrderId
+        ? await appendDirectItems({ ...input, orderId: prepared.targetOrderId })
+        : await submitDirectOrder({ ...input, tableId: takeaway ? "takeaway" : selectedId });
       confirmed = true;
       await drafts.finishSubmission(selectedId, prepared.pendingId, true);
-      toast.success(`Order ${result.orderNumber} sent to the kitchen.`);
-      back();
+      toast.success(prepared.targetOrderId ? `Ticket ${result.ticketNumber} sent to the kitchen.`
+        : `Order ${result.orderNumber} sent to the kitchen.`);
+      if (!prepared.targetOrderId) back();
     } catch (error) {
       const declined = error.name !== "FirebaseError" || ["permission-denied", "invalid-argument", "failed-precondition"].includes(error.code);
       if (!confirmed && prepared && declined) {
@@ -172,13 +188,21 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     <section className="pos-page">
       <div className="page-heading">
         <div>
-          <h1>{selectedId ? tableName : "Point of Sale"}</h1>
-          <p>{selectedId ? "Choose food and portions for this order." : "Select a dining table or start a takeaway order."}</p>
+          <h1>{selectedId ? activeOrder?.orderNumber || tableName : takeaway ? "Takeaway orders" : "Point of Sale"}</h1>
+          <p>{selectedId ? "Review this order or choose food and portions." : takeaway
+            ? "Open a bill, record payment, or reprint a receipt." : "Select a dining table or start a takeaway order."}</p>
         </div>
         {selectedId ? (
           <button className="management-secondary" type="button" onClick={back} disabled={busy}>
-            <ArrowLeft size={18} /> Back to tables
+            <ArrowLeft size={18} /> {takeaway ? "Back to takeaway orders" : "Back to tables"}
           </button>
+        ) : takeaway ? (
+          <div className="takeaway-card-actions">
+            <button type="button" className="management-secondary" onClick={onLeaveTakeaway}><ArrowLeft size={18} /> Dining tables</button>
+            <button type="button" className="management-primary" onClick={() => openTakeaway()}>
+              <ShoppingBag size={18} /> New takeaway order
+            </button>
+          </div>
         ) : (
           <Link className="management-primary" to="/pos/takeaway"><ShoppingBag size={18} /> Takeaway</Link>
         )}
@@ -187,24 +211,15 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
       {drafts.storageError && <p className="management-error" role="alert">{drafts.storageError}</p>}
       {!online && <p className="management-notice">Offline. Connect to the internet to send orders.</p>}
 
-      {!selectedId ? (
+      {!selectedId ? takeaway ? (
+        <TakeawayOrders state={takeawayOrders} online={online} drafts={drafts.carts}
+          onOpen={openTakeaway} onPay={setCheckout} onPrint={setBillId} onReprint={setReceiptId} />
+      ) : (
         <DiningTables tableState={tableState} onSelect={setTableId} drafts={drafts.carts} />
       ) : (
         <>
           {!takeaway && !table && !tableState.loading && (
             <p className="management-error" role="alert">This table is no longer enabled. Select another table to continue.</p>
-          )}
-          {takeaway && (
-            <label className="management-field">
-              <span>Open takeaway bill</span>
-              <select value={takeawayOrderId} onChange={(event) => setTakeawayOrderId(event.target.value)}>
-                <option value="">Select a bill</option>
-                {takeawayOrders.data.filter((order) =>
-                  order.orderType === "takeaway" && order.paymentStatus === "unpaid" && order.status !== "cancelled"
-                ).map((order) => <option key={order.id} value={order.id}>{order.orderNumber}</option>)}
-              </select>
-              {takeawayOrders.error && <span role="alert">{takeawayOrders.error}</span>}
-            </label>
           )}
           {activeOrderId && (
             <ActiveOrderDetails key={activeOrderId} orderState={orderState} isOnline={online}
@@ -216,13 +231,13 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
           {pending && <p className="management-notice" role="status">Check or retry the previous submission before changing this draft.</p>}
           {cached && online && <p className="management-notice">Showing cached information. Availability and prices are checked when you send the order.</p>}
           {menuError && <p className="management-error" role="alert">{menuError}</p>}
-          {overTicketLimit && <p className="management-notice">A new order can contain up to {MAX_LINES} different food selections.</p>}
+          {overTicketLimit && <p className="management-notice">Each ticket can contain up to {MAX_LINES} different food selections.</p>}
           {needsReview && !menuError && (
             <p className="management-notice">
               A draft item is unavailable or its price has changed. Remove the affected item and add it again if it is available.
             </p>
           )}
-          <div className="pos-workspace">
+          {activeOrder?.paymentStatus !== "paid" && <div className="pos-workspace">
             <div className="pos-menu">
               <label className="pos-search">
                 <Search size={20} />
@@ -259,9 +274,11 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
               )}
             </div>
             <OrderCart
+              key={selectedId}
               items={draft.items}
               tableName={tableName}
-              heading="Current order"
+              heading={targetOrderId ? "Additional items" : "Current order"}
+              additional={Boolean(targetOrderId)}
               occupied={unavailable && !pending}
               isOnline={online}
               canSubmit={canSubmit}
@@ -277,11 +294,11 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
               onClear={() => saveDraft(() => drafts.setItems(selectedId, () => []))}
               onSubmit={() => {
                 if (canSubmit && !inFlight.current) {
-                  setConfirmation({ tableId: selectedId, pendingId: draft.pendingId, items: JSON.stringify(draft.items) });
+                  setConfirmation({ tableId: selectedId, pendingId: draft.pendingId, targetOrderId, items: JSON.stringify(draft.items) });
                 }
               }}
             />
-          </div>
+          </div>}
         </>
       )}
       {selectedId && selectedProduct && !unavailable && !locked && (
@@ -304,7 +321,9 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
             <h2>{retryConfirmation ? "Retry order" : "Send to kitchen"}</h2>
           </header>
           <div className="management-modal-body">
-            <p>{retryConfirmation ? "Check or retry this order using its original request ID?" : "Send this order to the kitchen?"}</p>
+            <p>{retryConfirmation ? "Check or retry this ticket using its original request ID?"
+              : confirmation.targetOrderId ? `Add these items to ${activeOrder?.orderNumber || "the current bill"} and send a new kitchen ticket?`
+                : "Send this order to the kitchen?"}</p>
             {draftMatchesConfirmation && (
               <dl className="pos-confirmation-summary">
                 <div><dt>Order for</dt><dd>{tableName}</dd></div>
@@ -334,6 +353,9 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
       )}
       {billId && (
         <ReceiptModal restaurantId={restaurantId} orderId={billId} onClose={() => setBillId(null)} />
+      )}
+      {receiptId && (
+        <ReceiptModal restaurantId={restaurantId} paymentId={receiptId} onClose={() => setReceiptId(null)} />
       )}
     </section>
   );

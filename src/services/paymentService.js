@@ -24,6 +24,8 @@ export async function completePayment({
   direct,
   restaurantId,
   userId,
+  applyServiceCharge,
+  expectedServiceChargeRateBps,
 }) {
   if (!orderId) {
     throw new Error(
@@ -35,6 +37,7 @@ export async function completePayment({
     return completeDirectPayment({
       orderId, paymentMethod, amountReceived, discountType, discountValue, reference,
       expectedTotal, expectedTicketCount, restaurantId, userId,
+      applyServiceCharge, expectedServiceChargeRateBps,
     });
   }
 

@@ -1,15 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Outlet } from "react-router-dom";
 
 import Sidebar from "../components/layout/Sidebar";
 import Topbar from "../components/layout/Topbar";
+import FullscreenLock from "../components/layout/FullscreenLock";
 
 import useNetwork from "../hooks/useNetwork";
 import { useAuth } from "../context/useAuth";
+import { canEnterPOSFullscreen } from "../utils/posFullscreen";
 
 import { WifiOff } from "lucide-react";
 
 import "../styles/layout.css";
+
+function subscribeFullscreen(notify) {
+  document.addEventListener("fullscreenchange", notify);
+  return () => document.removeEventListener("fullscreenchange", notify);
+}
+
+function isWorkspaceFullscreen() {
+  return document.fullscreenElement === document.documentElement;
+}
 
 export default function AppLayout() {
   const [mobileOpen, setMobileOpen] =
@@ -17,6 +28,9 @@ export default function AppLayout() {
 
   const isOnline = useNetwork();
   const { profile } = useAuth();
+  const fullscreen = useSyncExternalStore(subscribeFullscreen, isWorkspaceFullscreen, () => false);
+  const locked = ["cashier", "kitchen"].includes(profile.role) &&
+    canEnterPOSFullscreen() && !fullscreen;
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -61,6 +75,7 @@ export default function AppLayout() {
           <Outlet />
         </main>
       </div>
+      {locked && <FullscreenLock />}
     </div>
   );
 }

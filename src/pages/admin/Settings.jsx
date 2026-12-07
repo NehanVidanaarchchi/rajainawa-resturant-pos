@@ -38,6 +38,7 @@ import {
 
 import "../../styles/management.css";
 import "../../styles/receipt.css";
+import ServiceChargeSettings from "../../components/admin/ServiceChargeSettings";
 
 export default function Settings() {
   const { profile, user } = useAuth();
@@ -252,6 +253,8 @@ function ReceiptSettings({ profile }) {
           Connect to the internet to save settings.
         </div>
       )}
+
+      <ServiceChargeSettings restaurantId={restaurantId} isOnline={isOnline} />
 
       <div className="receipt-settings-grid">
 

@@ -8,6 +8,7 @@ import {
   Wifi,
   WifiOff,
   CalendarDays,
+  Maximize,
   UtensilsCrossed,
 } from "lucide-react";
 
@@ -16,6 +17,8 @@ import { useLocation } from "react-router-dom";
 import { useAuth } from "../../context/useAuth";
 
 import { workspaceLinks } from "../../config/navigation";
+import toast from "react-hot-toast";
+import { canEnterPOSFullscreen, enterPOSFullscreen } from "../../utils/posFullscreen";
 
 export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
   const { profile } = useAuth();
@@ -23,6 +26,13 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
   const location = useLocation();
 
   const [date, setDate] = useState(() => new Date());
+  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
+
+  useEffect(() => {
+    const update = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", update);
+    return () => document.removeEventListener("fullscreenchange", update);
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -108,6 +118,15 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
             {isOnline ? "Online" : "Offline"}
           </span>
         </div>
+        {!fullscreen && canEnterPOSFullscreen() && (
+          <button type="button" className="topbar-fullscreen" aria-label="Enter fullscreen"
+            title="Enter fullscreen"
+            onClick={async () => {
+              if (!(await enterPOSFullscreen())) toast.error("This browser could not enter fullscreen.");
+            }}>
+            <Maximize size={17} />
+          </button>
+        )}
         <div className="topbar-account">
           <span className="topbar-avatar" aria-hidden="true">
             {(profile.name || profile.username || "Staff").trim().slice(0, 1).toUpperCase()}

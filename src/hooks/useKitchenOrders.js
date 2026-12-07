@@ -29,51 +29,64 @@ export default function useKitchenOrders(restaurantId, history = false) {
     });
 
     const ordersRef = collection(db, "restaurants", restaurantId, "kitchenTickets");
-    const ordersQuery = history
-      ? query(ordersRef, where("status", "in", historyStatuses), orderBy("readyAt", "desc"), limit(50))
-      : query(ordersRef, where("status", "in", activeStatuses));
-    const unsubscribe = onSnapshot(ordersQuery, { includeMetadataChanges: true }, (snapshot) => {
-      if (!active) return;
-      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
-        setState((previous) => previous.scope === scope && !previous.fromCache
-          ? { ...previous, fromCache: true } : previous);
-        return;
-      }
+    const statusQuery = query(ordersRef, where("status", "in", history ? historyStatuses : activeStatuses));
+    const ordersQuery = history ? query(statusQuery, orderBy("readyAt", "desc"), limit(50)) : statusQuery;
+    let unsubscribe;
 
-      confirmed = true;
-      const orders = snapshot.docs.map((entry) => {
-        const { createdAt, preparingAt, readyAt, updatedAt, ...data } = entry.data();
-        return {
-          ...data,
-          id: entry.id,
-          createdAt: toMilliseconds(createdAt),
-          preparingAt: toMilliseconds(preparingAt),
-          readyAt: toMilliseconds(readyAt),
-          updatedAt: toMilliseconds(updatedAt),
-        };
+    function subscribe(ordersQuery, usingFallback = false) {
+      return onSnapshot(ordersQuery, { includeMetadataChanges: true }, (snapshot) => {
+        if (!active) return;
+        if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
+          setState((previous) => previous.scope === scope && !previous.fromCache
+            ? { ...previous, fromCache: true } : previous);
+          return;
+        }
+
+        confirmed = true;
+        const orders = snapshot.docs.map((entry) => {
+          const { createdAt, preparingAt, readyAt, updatedAt, ...data } = entry.data();
+          return {
+            ...data,
+            id: entry.id,
+            createdAt: toMilliseconds(createdAt),
+            preparingAt: toMilliseconds(preparingAt),
+            readyAt: toMilliseconds(readyAt),
+            updatedAt: toMilliseconds(updatedAt),
+          };
+        });
+        if (!history) orders.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+        if (usingFallback) {
+          orders.sort((a, b) => (b.readyAt ?? b.createdAt ?? 0) - (a.readyAt ?? a.createdAt ?? 0));
+          orders.length = Math.min(orders.length, 50);
+        }
+
+        publish(orders, false);
+        localDB.settings.put({ key: scope, orders })
+          .catch((err) => console.error("Kitchen order cache write failed:", err));
+      }, (error) => {
+        if (!active) return;
+        console.error("Kitchen order listener failed:", error.code, error.message);
+        if (history && !usingFallback && error.code === "failed-precondition" && /index/i.test(error.message)) {
+          unsubscribe = subscribe(statusQuery, true);
+          return;
+        }
+        confirmed = true;
+        if (error.code === "permission-denied" || error.code === "unauthenticated") {
+          publish([], true, "You do not have permission to see these kitchen orders.");
+          localDB.settings.delete(scope).catch((err) => console.error("Kitchen order cache cleanup failed:", err));
+        } else {
+          setState((previous) => ({
+            ...(previous.scope === scope ? previous : initial),
+            scope,
+            fromCache: true,
+            loading: false,
+            error: "Unable to load kitchen orders from Firestore.",
+          }));
+        }
       });
-      if (!history) orders.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+    }
 
-      publish(orders, false);
-      localDB.settings.put({ key: scope, orders })
-        .catch((err) => console.error("Kitchen order cache write failed:", err));
-    }, (error) => {
-      if (!active) return;
-      confirmed = true;
-      if (error.code === "permission-denied" || error.code === "unauthenticated") {
-        publish([], true, "You do not have permission to see these kitchen orders.");
-        localDB.settings.delete(scope).catch((err) => console.error("Kitchen order cache cleanup failed:", err));
-      } else {
-        setState((previous) => ({
-          ...(previous.scope === scope ? previous : initial),
-          scope,
-          fromCache: true,
-          loading: false,
-          error: "Unable to load kitchen orders from Firestore.",
-        }));
-        console.error("Kitchen order listener failed:", error.code);
-      }
-    });
+    unsubscribe = subscribe(ordersQuery);
 
     return () => {
       active = false;

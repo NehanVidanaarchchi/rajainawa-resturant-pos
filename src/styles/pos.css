@@ -7,6 +7,12 @@
   min-width: 0;
 }
 
+.pos-service-eligibility {
+  display: block;
+  color: var(--app-muted);
+  font-size: 11px;
+}
+
 .pos-confirmation-summary {
   display: grid;
   gap: 8px;

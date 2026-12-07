@@ -1,3 +1,5 @@
+import { useState } from "react";
+import ManagementDialog from "../ManagementDialog";
 import {
   ShoppingCart,
   Plus,
@@ -17,6 +19,7 @@ export default function OrderCart({
   items,
   tableName,
   heading,
+  additional,
   occupied,
   isOnline,
   canSubmit,
@@ -28,6 +31,7 @@ export default function OrderCart({
   onClear,
   onSubmit,
 }) {
+  const [confirmClear, setConfirmClear] = useState(false);
   const total = calculateCartTotal(items);
 
   return (
@@ -44,7 +48,7 @@ export default function OrderCart({
 
       {occupied && (
         <div className="management-notice">
-          This table is currently unavailable for a new order.
+          This table or bill cannot accept items right now.
         </div>
       )}
 
@@ -75,6 +79,9 @@ export default function OrderCart({
                     {" · "}
                     {formatCurrency(item.unitPrice)}
                   </p>
+                  <small className="pos-service-eligibility">
+                    {item.serviceChargeEligible ? "Service charge eligible" : "Service charge exempt"}
+                  </small>
                 </div>
 
                 <button
@@ -192,24 +199,36 @@ export default function OrderCart({
 
           {submitting
             ? "Submitting order..."
-            : !isOnline ? "Internet connection required" : pending ? "Check or retry order" : "Place order"}
+            : !isOnline ? "Internet connection required" : pending ? "Check or retry order"
+              : additional ? "Add to bill" : "Place order"}
         </button>
 
         <button
           type="button"
           className="management-secondary pos-full-button"
           disabled={!items.length || locked}
-          onClick={() => {
-            if (window.confirm("Clear this order?")) {
-              onClear();
-            }
-          }}
+          onClick={() => setConfirmClear(true)}
         >
           <Trash2 size={17} />
           Clear order
         </button>
 
       </div>
+      {confirmClear && (
+        <ManagementDialog label="Clear draft" onClose={() => setConfirmClear(false)}>
+          <header className="management-modal-header"><h2>Clear draft?</h2></header>
+          <div className="management-modal-body">
+            <p>Remove the unsent items for {tableName}?</p>
+          </div>
+          <footer className="management-modal-footer">
+            <button type="button" className="management-secondary" autoFocus onClick={() => setConfirmClear(false)}>Cancel</button>
+            <button type="button" className="management-primary" disabled={locked || !items.length} onClick={() => {
+              setConfirmClear(false);
+              onClear();
+            }}>Clear draft</button>
+          </footer>
+        </ManagementDialog>
+      )}
     </aside>
   );
 }

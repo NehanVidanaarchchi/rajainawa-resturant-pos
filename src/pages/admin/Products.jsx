@@ -43,6 +43,7 @@ function getEmptyForm() {
     description: "",
     imageUrl: "",
     available: true,
+    serviceChargeEligible: false,
     variants: [
       {
         name: "Normal",
@@ -193,6 +194,7 @@ export default function Products() {
       description: product.description || "",
       imageUrl: product.imageUrl || "",
       available: product.available,
+      serviceChargeEligible: product.serviceChargeEligible === true,
       variants: product.variants.map(
         (variant) => ({ ...variant })
       ),
@@ -850,6 +852,11 @@ export default function Products() {
 
                   Available for ordering
 
+                </label>
+                <label className="management-check">
+                  <input type="checkbox" checked={form.serviceChargeEligible}
+                    onChange={(event) => setForm({ ...form, serviceChargeEligible: event.target.checked })} />
+                  Eligible for optional service charge
                 </label>
 
               </div>

@@ -13,12 +13,12 @@ function sortItems(items, collectionName) {
     : items.sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id));
 }
 
-export default function useRestaurantCollection(restaurantId, collectionName, { start, end, windowKey = "business-window" } = {}) {
+export default function useRestaurantCollection(restaurantId, collectionName, { start, end, windowKey = "business-window", orderType } = {}) {
   const { user } = useAuth();
   const uid = user?.uid;
   const bounded = start !== undefined && end !== undefined;
   const cacheScope = JSON.stringify([db.app.options.projectId, uid, restaurantId, collectionName,
-    ...(bounded ? [windowKey] : [])]);
+    ...(bounded ? [windowKey] : []), ...(orderType ? [orderType] : [])]);
   const scope = bounded ? JSON.stringify([cacheScope, start, end]) : cacheScope;
   const [state, setState] = useState(initialState);
   const label = { tables: "dining tables", orders: "orders", payments: "payments",
@@ -47,10 +47,12 @@ export default function useRestaurantCollection(restaurantId, collectionName, { 
     });
 
     const restaurantCollection = collection(db, "restaurants", restaurantId, collectionName);
-    const source = bounded ? query(restaurantCollection,
-      where("createdAt", ">=", Timestamp.fromMillis(start)),
-      where("createdAt", "<", Timestamp.fromMillis(end)),
-    ) : restaurantCollection;
+    const filters = [
+      ...(orderType ? [where("orderType", "==", orderType)] : []),
+      ...(bounded ? [where("createdAt", ">=", Timestamp.fromMillis(start)),
+        where("createdAt", "<", Timestamp.fromMillis(end))] : []),
+    ];
+    const source = filters.length ? query(restaurantCollection, ...filters) : restaurantCollection;
     const unsubscribe = onSnapshot(
       source,
       { includeMetadataChanges: true },
@@ -108,7 +110,7 @@ export default function useRestaurantCollection(restaurantId, collectionName, { 
       active = false;
       unsubscribe();
     };
-  }, [uid, restaurantId, collectionName, scope, cacheScope, label, bounded, start, end]);
+  }, [uid, restaurantId, collectionName, scope, cacheScope, label, bounded, start, end, orderType]);
 
   if (!uid || !restaurantId) return { ...initialState, loading: false };
   return state.scope === scope ? state : initialState;

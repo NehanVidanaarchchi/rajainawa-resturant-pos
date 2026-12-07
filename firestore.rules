@@ -121,8 +121,9 @@ service cloud.firestore {
           "available",
           "archived",
           "createdAt",
-          "updatedAt"
+          "updatedAt", "serviceChargeEligible"
         ])
+        && data.get("serviceChargeEligible", false) is bool
         && data.name is string
         && data.name.size() > 0
         && data.name.size() <= 100
@@ -185,12 +186,13 @@ service cloud.firestore {
         && cents is int && cents >= 0 && variant.price == cents / 100.0
         && item.unitPrice == variant.price && item.lineTotal == lineCents / 100.0
         && categoryEnabled(rid, product.categoryId)
+        && item.get("serviceChargeEligible", false) == product.get("serviceChargeEligible", false)
         && item.diff({
           "productId": item.productId, "productName": product.name, "categoryId": product.categoryId,
           "variantId": variantId, "variantName": variant.name, "variantIndex": item.variantIndex,
           "quantity": quantity, "unitPriceCents": cents,
           "lineTotalCents": lineCents, "ticketId": oid
-        }).affectedKeys().hasOnly(["unitPrice", "lineTotal"]);
+        }).affectedKeys().hasOnly(["unitPrice", "lineTotal", "serviceChargeEligible"]);
     }
 
     function validOrderItems(rid, oid, items) {
@@ -215,6 +217,15 @@ service cloud.firestore {
           items.size() >= 4
             ? items[3].lineTotalCents : 0
         );
+    }
+
+    function eligibleLine(items, i) {
+      return items.size() > i && items[i].get("serviceChargeEligible", false)
+        ? items[i].lineTotalCents : 0;
+    }
+
+    function eligibleSum(items) {
+      return eligibleLine(items, 0) + eligibleLine(items, 1) + eligibleLine(items, 2) + eligibleLine(items, 3);
     }
 
     function validDiningTable(rid, oid, order) {
@@ -257,7 +268,7 @@ service cloud.firestore {
           "orderNumber", "restaurantId",
           "orderType", "tableId", "tableName",
           "items", "subtotal", "total",
-          "totalCents", "tax", "serviceCharge",
+          "totalCents", "tax", "serviceCharge", "serviceEligibleCents",
           "currency", "status", "paymentStatus",
           "createdBy", "cashierName", "ticketCount",
           "requestFingerprint", "schemaVersion",
@@ -312,6 +323,7 @@ service cloud.firestore {
         "orderId", "orderNumber", "restaurantId", "orderType", "tableId", "tableName",
         "ticketNumber", "items", "status", "cashierName", "createdBy", "createdAt", "updatedAt"
       ]) && order.createdAt == request.time && !exists(orderPath(rid, oid))
+        && order.get("serviceEligibleCents", 0) == eligibleSum(items)
         && (items.size() < 3 || validOrderItem(rid, oid, items[2]))
         && (items.size() < 4 || validOrderItem(rid, oid, items[3]));
     }
@@ -352,28 +364,118 @@ service cloud.firestore {
       );
     }
 
-    function directOrderStatusUpdate(rid, oid, before, after) {
-      let path = ticketPath(rid, oid);
-      let oldTicket = get(path).data;
-      let newTicket = getAfter(path).data;
-      return before.requestFingerprint is string && before.ticketCount == 1 && before.paymentStatus == "unpaid"
-        && after.diff(before).affectedKeys().hasOnly(["status", "updatedAt"])
-        && after.updatedAt == request.time && oldTicket.orderId == oid
-        && oldTicket.status == before.status && newTicket.status == after.status
-        && directTicketStep(rid, before.status, after.status)
-        && directTicketEvent(newTicket, newTicket.diff(oldTicket).affectedKeys());
+    function counts(order) {
+      return order.get("ticketCounts", {
+        "pending": order.status == "pending" ? 1 : 0,
+        "preparing": order.status == "preparing" ? 1 : 0,
+        "ready": order.status == "ready" ? 1 : 0,
+        "served": order.status == "served" ? 1 : 0
+      });
     }
 
-    function directTicketStatusUpdate(rid, oid, before, after) {
-      let path = orderPath(rid, oid);
-      let oldOrder = get(path).data;
-      let newOrder = getAfter(path).data;
-      return before.orderId == oid && oldOrder.requestFingerprint is string && oldOrder.ticketCount == 1
-        && oldOrder.paymentStatus == "unpaid" && oldOrder.status == before.status
-        && newOrder.status == after.status && newOrder.updatedAt == request.time
+    function nextCount(current, key, from, to) {
+      return current[key] + (key == to ? 1 : 0) - (key == from ? 1 : 0);
+    }
+
+    function nextCounts(order, from, to) {
+      let current = counts(order);
+      return {
+        "pending": nextCount(current, "pending", from, to),
+        "preparing": nextCount(current, "preparing", from, to),
+        "ready": nextCount(current, "ready", from, to),
+        "served": nextCount(current, "served", from, to)
+      };
+    }
+
+    function aggregateStatus(c) {
+      return c.pending + c.preparing + c.ready == 0 ? "served"
+        : c.pending + c.preparing == 0 ? "ready"
+        : c.preparing + c.ready + c.served == 0 ? "pending" : "preparing";
+    }
+
+    function openDirectOrder(order) {
+      return order.requestFingerprint is string && order.paymentStatus == "unpaid"
+        && order.status in ["pending", "preparing", "ready", "served"]
+        && (order.ticketCount == 1 || order.ticketCounts is map);
+    }
+
+    function validAggregate(after, expected, tid) {
+      let status = aggregateStatus(expected);
+      return after.lastTicketId == tid && after.ticketCounts == expected
+        && after.status == (after.paymentStatus == "paid" && status == "served" ? "completed" : status)
+        && after.updatedAt == request.time;
+    }
+
+    function directKitchenOrder(order) {
+      return openDirectOrder(order) || (
+        order.requestFingerprint is string && order.orderType == "takeaway" && order.paymentStatus == "paid"
+        && order.status in ["pending", "preparing", "ready"]
+        && (order.ticketCount == 1 || order.ticketCounts is map)
+      );
+    }
+
+    function directOrderStatusUpdate(rid, oid, before, after) {
+      let tid = after.lastTicketId;
+      let path = ticketPath(rid, tid);
+      let prior = get(path).data;
+      let next = getAfter(path).data;
+      return directKitchenOrder(before) && prior.orderId == oid && next.orderId == oid
+        && after.diff(before).affectedKeys().hasOnly(["status", "updatedAt", "ticketCounts", "lastTicketId"])
+        && counts(before)[prior.status] > 0
+        && validAggregate(after, nextCounts(before, prior.status, next.status), tid)
+        && directTicketStep(rid, prior.status, next.status)
+        && directTicketEvent(next, next.diff(prior).affectedKeys());
+    }
+
+    function directTicketStatusUpdate(rid, tid, before, after) {
+      let path = orderPath(rid, before.orderId);
+      let order = get(path).data;
+      let next = getAfter(path).data;
+      return directKitchenOrder(order) && counts(order)[before.status] > 0 && next.ticketCount == order.ticketCount
+        && validAggregate(next, nextCounts(order, before.status, after.status), tid)
         && directTicketStep(rid, before.status, after.status)
         && directTicketEvent(after, after.diff(before).affectedKeys());
     }
+
+    function validAppendBill(rid, oid, before, after) {
+      let tid = after.lastTicketId;
+      let path = ticketPath(rid, tid);
+      let ticket = getAfter(path).data;
+      let extra = itemSum(ticket.items);
+      return openDirectOrder(before) && before.ticketCount < 50 && rid == before.restaurantId
+        && tid.matches("^[a-zA-Z0-9_-]{16,80}$") && !exists(path)
+        && ticket.createdAt == request.time && ticket.orderId == oid && ticket.createdBy == request.auth.uid
+        && after.diff(before).affectedKeys().hasOnly([
+          "items", "subtotal", "total", "totalCents", "ticketCount", "ticketCounts", "lastTicketId", "status", "updatedAt",
+          "serviceEligibleCents"
+        ])
+        && validOrderItems(rid, tid, ticket.items)
+        && extra > 0 && after.items == before.items.concat(ticket.items)
+        && after.totalCents == before.totalCents + extra
+        && after.total == after.totalCents / 100.0 && after.subtotal == after.total
+        && after.ticketCount == before.ticketCount + 1
+        && validAggregate(after, nextCounts(before, "", "pending"), tid);
+    }
+
+    function validAppendTicket(rid, tid, ticket) {
+      let path = orderPath(rid, ticket.orderId);
+      let before = get(path).data;
+      let after = getAfter(path).data;
+      return ticket.keys().hasOnly([
+        "orderId", "orderNumber", "restaurantId", "orderType", "tableId", "tableName", "ticketNumber",
+        "items", "status", "cashierName", "createdBy", "createdAt", "updatedAt", "requestFingerprint"
+      ]) && openDirectOrder(before) && after.lastTicketId == tid && after.updatedAt == request.time
+        && after.ticketCount == before.ticketCount + 1 && ticket.ticketNumber == after.ticketCount
+        && ticket.restaurantId == rid && ticket.orderNumber == before.orderNumber
+        && ticket.orderType == before.orderType && ticket.tableId == before.tableId && ticket.tableName == before.tableName
+        && ticket.createdBy == request.auth.uid && ticket.cashierName == userProfile().get("name", userProfile().username)
+        && ticket.status == "pending" && ticket.createdAt == request.time && ticket.updatedAt == request.time
+        && ticket.requestFingerprint is string && ticket.requestFingerprint.size() <= 10000
+        && after.get("serviceEligibleCents", 0) == before.get("serviceEligibleCents", 0) + eligibleSum(ticket.items)
+        && (ticket.items.size() < 3 || validOrderItem(rid, tid, ticket.items[2]))
+        && (ticket.items.size() < 4 || validOrderItem(rid, tid, ticket.items[3]));
+    }
+
     function paymentPath(rid, oid) {
       return /databases/$(database)/documents/restaurants/$(rid)/payments/$(oid);
     }
@@ -402,11 +504,24 @@ service cloud.firestore {
         );
     }
 
+    function validAppliedCharge(rid, rate, charge, eligible) {
+      let settings = get(/databases/$(database)/documents/restaurants/$(rid)/settings/serviceCharge).data;
+      return settings.enabled == true && settings.rateBps == rate && rate > 0 && eligible > 0
+        && charge == int((eligible * rate + 5000) / 10000);
+    }
+
+    function validPaymentCharge(rid, p, order) {
+      let rate = p.get("serviceChargeRateBps", 0);
+      let charge = p.get("serviceChargeCents", 0);
+      return rate is int && charge is int && charge >= 0 && p.get("serviceCharge", 0) == charge / 100.0
+        && ((rate == 0 && charge == 0) || validAppliedCharge(rid, rate, charge, order.get("serviceEligibleCents", 0)));
+    }
+
     function validPaymentAmounts(p, order) {
       let subtotal = order.totalCents;
       return p.subtotal == order.total && p.originalTotal == order.total
         && validDiscount(p, subtotal)
-        && p.totalCents == subtotal - p.discountCents && p.total == p.totalCents / 100.0
+        && p.totalCents == subtotal - p.discountCents + p.get("serviceChargeCents", 0) && p.total == p.totalCents / 100.0
         && p.receivedCents is int && p.receivedCents >= p.totalCents && p.receivedCents <= 100000000000
         && p.changeCents == p.receivedCents - p.totalCents
         && p.amountReceived == p.receivedCents / 100.0 && p.changeAmount == p.changeCents / 100.0
@@ -420,9 +535,18 @@ service cloud.firestore {
       return exists(path) ? p.receiptSettings == get(path).data : !p.keys().hasAny(["receiptSettings"]);
     }
 
-    function paidOrderLink(oid, order) {
-      return order.status == "completed" && order.paymentStatus == "paid"
+    function paidOrderLink(oid, order, status) {
+      return order.status == status && order.paymentStatus == "paid"
         && order.paymentId == oid && order.paidAt == request.time && order.updatedAt == request.time;
+    }
+
+    function paymentAllowed(order) {
+      return openDirectOrder(order) && (order.orderType == "takeaway"
+        || (order.status == "served" && counts(order).served == order.ticketCount));
+    }
+
+    function statusOnPayment(order) {
+      return order.orderType == "takeaway" && order.status != "served" ? order.status : "completed";
     }
 
     function releasedTable(rid, tableId) {
@@ -437,11 +561,12 @@ service cloud.firestore {
           "orderId", "receiptNumber", "restaurantId", "businessDate", "orderNumber", "orderType",
           "tableId", "tableName", "items", "receiptSettings", "subtotal", "originalTotal", "total",
           "totalCents", "discountType", "discountInput", "discountValue", "discountCents", "discountAmount",
+          "serviceChargeRateBps", "serviceChargeCents", "serviceCharge",
           "paymentMethod", "receivedCents", "changeCents", "amountReceived", "changeAmount", "reference",
           "currency", "status", "cashierName", "processedBy", "discountApprovedBy", "createdAt"
         ])
-        && order.requestFingerprint is string && order.status == "served" && order.paymentStatus == "unpaid"
-        && order.ticketCount == 1 && ticket.orderId == oid && ticket.status == "served"
+        && paymentAllowed(order) && ticket.orderId == oid
+        && (order.orderType == "takeaway" || ticket.status == "served")
         && p.orderId == oid && p.restaurantId == rid && p.receiptNumber == "RCPT-" + oid
         && p.orderNumber == order.orderNumber && p.items == order.items && p.orderType == order.orderType
         && p.tableId == order.tableId && p.tableName == order.tableName
@@ -449,8 +574,8 @@ service cloud.firestore {
         && p.currency == "LKR" && p.status == "completed" && p.createdAt == request.time
         && p.businessDate == paymentDay()
         && !exists(/databases/$(database)/documents/restaurants/$(rid)/cashClosings/$(p.businessDate))
-        && validPaymentAmounts(p, order) && validPaymentReceipt(rid, p)
-        && paidOrderLink(oid, getAfter(orderPath(rid, oid)).data)
+        && validPaymentAmounts(p, order) && validPaymentCharge(rid, p, order) && validPaymentReceipt(rid, p)
+        && paidOrderLink(oid, getAfter(orderPath(rid, oid)).data, statusOnPayment(order))
         && (order.tableId == null || releasedTable(rid, order.tableId));
     }
 
@@ -460,9 +585,9 @@ service cloud.firestore {
     }
 
     function validPaidOrder(rid, oid, before, after) {
-      return before.requestFingerprint is string && before.status == "served" && before.paymentStatus == "unpaid"
+      return paymentAllowed(before)
         && after.diff(before).affectedKeys().hasOnly(["status", "paymentStatus", "paymentId", "paidTotal", "paidAt", "updatedAt"])
-        && paidOrderLink(oid, after) && newPayment(rid, oid)
+        && paidOrderLink(oid, after, statusOnPayment(before)) && newPayment(rid, oid)
         && after.paidTotal == getAfter(paymentPath(rid, oid)).data.total;
     }
 
@@ -473,7 +598,7 @@ service cloud.firestore {
       return before.status == "occupied" && order.tableId == id && order.status == "served" && order.paymentStatus == "unpaid"
         && after.diff(before).affectedKeys().hasOnly(["status", "activeOrderId", "updatedAt"])
         && after.status == "available" && after.activeOrderId == null && after.updatedAt == request.time
-        && paidOrderLink(oid, getAfter(path).data) && newPayment(rid, oid);
+        && paidOrderLink(oid, getAfter(path).data, "completed") && newPayment(rid, oid);
     }
 
     match /users/{userId} {
@@ -549,6 +674,15 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["initialized", "updatedAt"]);
       }
 
+      match /settings/serviceCharge {
+        allow get: if canManageOrders(restaurantId);
+        allow create, update: if isAdmin(restaurantId)
+          && request.resource.data.keys().hasOnly(["enabled", "rateBps", "updatedAt"])
+          && request.resource.data.enabled is bool && request.resource.data.rateBps is int
+          && request.resource.data.rateBps >= 0 && request.resource.data.rateBps <= 10000
+          && request.resource.data.updatedAt == request.time;
+      }
+
       match /settings/receipt {
         allow get: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
@@ -576,15 +710,23 @@ service cloud.firestore {
       match /orders/{orderId} {
         allow create: if canManageOrders(restaurantId) && directOrderSetup(restaurantId)
           && validNewOrder(restaurantId, orderId, request.resource.data);
-        allow update: if directOrderStatusUpdate(restaurantId, orderId, resource.data, request.resource.data);
-        allow update: if canManageOrders(restaurantId)
+        allow update: if request.resource.data.ticketCount == resource.data.ticketCount
+          && request.resource.data.paymentStatus == resource.data.paymentStatus
+          && directOrderStatusUpdate(restaurantId, orderId, resource.data, request.resource.data);
+        allow update: if request.resource.data.ticketCount == resource.data.ticketCount + 1
+          && canManageOrders(restaurantId) && validAppendBill(restaurantId, orderId, resource.data, request.resource.data);
+        allow get: if belongsToRestaurant(restaurantId) && userProfile().role == "kitchen" && directKitchenOrder(resource.data);
+        allow update: if request.resource.data.paymentStatus == "paid" && canManageOrders(restaurantId)
           && validPaidOrder(restaurantId, orderId, resource.data, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
       }
 
       match /kitchenTickets/{ticketId} {
-        allow create: if canManageOrders(restaurantId) && validDirectTicket(restaurantId, ticketId, request.resource.data);
+        allow create: if canManageOrders(restaurantId) && (
+          request.resource.data.orderId == ticketId
+            ? validDirectTicket(restaurantId, ticketId, request.resource.data)
+            : validAppendTicket(restaurantId, ticketId, request.resource.data));
         allow update: if directTicketStatusUpdate(restaurantId, ticketId, resource.data, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId);
       }

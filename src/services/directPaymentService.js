@@ -3,6 +3,8 @@ import { db } from "../config/firebase";
 import { getBusinessDate } from "../utils/businessDate";
 import { toCents } from "../utils/currency";
 import { requireCashier } from "./permissionService";
+import { ticketCounts } from "./orderTicketState";
+import { calculateServiceCharge, getServiceChargeSettings } from "./serviceChargeService";
 
 function rejectPayment(message) {
   throw Object.assign(new Error(message), { code: "functions/failed-precondition" });
@@ -37,15 +39,20 @@ export async function completeDirectPayment(input) {
     if (existing.exists()) return paymentResult(orderId, existing.data(), true);
 
     const order = (await transaction.get(orderRef)).data();
-    if (!order?.requestFingerprint || order.paymentStatus !== "unpaid" || order.status !== "served" ||
-        order.ticketCount !== 1 || expectedTicketCount !== order.ticketCount ||
+    const takeaway = order?.orderType === "takeaway";
+    if (!order?.requestFingerprint || order.paymentStatus !== "unpaid" ||
+        !["pending", "preparing", "ready", "served"].includes(order.status) ||
+        (!takeaway && (order.status !== "served" || ticketCounts(order).served !== order.ticketCount)) ||
+        expectedTicketCount !== order.ticketCount ||
         !Number.isSafeInteger(order.totalCents) || order.totalCents !== toCents(expectedTotal)) {
       rejectPayment("This bill changed or has not been served. Reopen checkout.");
     }
 
     // The rules revalidate the served ticket and receipt settings against the commit.
     const [ticket, receipt] = await Promise.all([getDocFromServer(ticketRef), getDocFromServer(receiptRef)]);
-    if (ticket.data()?.status !== "served") rejectPayment("Mark the kitchen ticket as served first.");
+    if (ticket.data()?.orderId !== orderId || (!takeaway && ticket.data().status !== "served")) {
+      rejectPayment("Check the kitchen ticket before taking payment.");
+    }
 
     const tableRef = order.tableId ? doc(restaurant, "tables", order.tableId) : null;
     if (tableRef) {
@@ -62,7 +69,19 @@ export async function completeDirectPayment(input) {
     }
     const discountCents = discountType === "fixed" ? discountInput
       : discountType === "percentage" ? Math.floor((originalCents * discountInput + 5000) / 10000) : 0;
-    const totalCents = originalCents - discountCents;
+    let serviceChargeRateBps = 0;
+    let serviceChargeCents = 0;
+    if (input.applyServiceCharge === true) {
+      const settings = await getServiceChargeSettings(staff.restaurantId);
+      if (!settings.enabled || settings.rateBps <= 0 || order.serviceEligibleCents <= 0 ||
+          !Number.isSafeInteger(order.serviceEligibleCents) ||
+          settings.rateBps !== input.expectedServiceChargeRateBps) {
+        rejectPayment("Service charge settings changed or this bill is exempt. Reopen checkout.");
+      }
+      serviceChargeRateBps = settings.rateBps;
+      serviceChargeCents = calculateServiceCharge(order.serviceEligibleCents, serviceChargeRateBps);
+    }
+    const totalCents = originalCents - discountCents + serviceChargeCents;
     const receivedCents = paymentMethod === "cash" ? toCents(input.amountReceived) : totalCents;
     const reference = paymentMethod === "cash" ? "" : String(input.reference ?? "").trim();
     if (totalCents <= 0 || !Number.isSafeInteger(receivedCents) || receivedCents < totalCents ||
@@ -78,13 +97,15 @@ export async function completeDirectPayment(input) {
       subtotal: originalCents / 100, originalTotal: originalCents / 100, total: totalCents / 100,
       totalCents, discountType, discountInput, discountValue: discountInput / 100,
       discountCents, discountAmount: discountCents / 100,
+      serviceChargeRateBps, serviceChargeCents, serviceCharge: serviceChargeCents / 100,
       paymentMethod, receivedCents, changeCents, amountReceived: receivedCents / 100, changeAmount: changeCents / 100,
-      reference, currency: "LKR", status: "completed", cashierName: staff.name ?? staff.username,
+      reference, currency: "LKR", status: "completed", cashierName: Object.hasOwn(staff, "name") ? staff.name : staff.username,
       processedBy: staff.uid, discountApprovedBy: discountCents > 0 ? staff.uid : null, createdAt: serverTimestamp(),
     };
     transaction.set(paymentRef, payment);
     transaction.update(orderRef, {
-      status: "completed", paymentStatus: "paid", paymentId: orderId, paidTotal: payment.total,
+      status: !takeaway || order.status === "served" ? "completed" : order.status,
+      paymentStatus: "paid", paymentId: orderId, paidTotal: payment.total,
       paidAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
     if (tableRef) transaction.update(tableRef, { status: "available", activeOrderId: null, updatedAt: serverTimestamp() });

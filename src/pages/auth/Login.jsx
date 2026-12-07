@@ -7,7 +7,6 @@ import {
   UserRound,
   ArrowLeft,
   ArrowRight,
-  Delete,
   LockKeyhole,
   Eye,
   EyeOff,
@@ -20,6 +19,7 @@ import toast from "react-hot-toast";
 import { useAuth } from "../../context/useAuth";
 
 import useNetwork from "../../hooks/useNetwork";
+import { enterPOSFullscreen, leavePOSFullscreen } from "../../utils/posFullscreen";
 
 import "../../styles/login.css";
 
@@ -142,42 +142,6 @@ export default function Login() {
   }
 
   /* =====================================
-     NUMERIC KEYPAD
-  ===================================== */
-
-  function handleNumber(number) {
-    if (submitting) return;
-
-    setError("");
-
-    setPin((previous) => {
-      if (previous.length >= 12) {
-        return previous;
-      }
-
-      return previous + number;
-    });
-  }
-
-  function handleDelete() {
-    if (submitting) return;
-
-    setError("");
-
-    setPin((previous) =>
-      previous.slice(0, -1)
-    );
-  }
-
-  function handleClear() {
-    if (submitting) return;
-
-    setPin("");
-
-    setError("");
-  }
-
-  /* =====================================
      RETURN TO USERNAME
   ===================================== */
 
@@ -224,6 +188,9 @@ export default function Login() {
 
     setError("");
 
+    // Fullscreen requires the sign-in click or keyboard action before authentication waits.
+    enterPOSFullscreen();
+
     try {
       const staffProfile = await login(
         username,
@@ -252,6 +219,7 @@ export default function Login() {
       // listener after AuthContext is updated.
 
     } catch (loginError) {
+      await leavePOSFullscreen();
       console.error(
         "LOGIN FAILED:",
         loginError.code,
@@ -271,61 +239,6 @@ export default function Login() {
       setSubmitting(false);
     }
   }
-
-  /* =====================================
-     PHYSICAL KEYBOARD SUPPORT
-  ===================================== */
-
-  useEffect(() => {
-    if (step !== "pin") return;
-
-    function handleKeyDown(event) {
-      if (submitting) return;
-
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLButtonElement
-      ) {
-        return;
-      }
-
-      if (/^\d$/.test(event.key)) {
-        event.preventDefault();
-
-        setError("");
-
-        setPin((previous) =>
-          previous.length < 12
-            ? previous + event.key
-            : previous
-        );
-      }
-
-      if (event.key === "Backspace") {
-        event.preventDefault();
-
-        setPin((previous) =>
-          previous.slice(0, -1)
-        );
-      }
-
-      if (event.key === "Escape") {
-        setPin("");
-      }
-    }
-
-    window.addEventListener(
-      "keydown",
-      handleKeyDown
-    );
-
-    return () => {
-      window.removeEventListener(
-        "keydown",
-        handleKeyDown
-      );
-    };
-  }, [step, submitting]);
 
   /* =====================================
      LOADING SCREEN
@@ -517,6 +430,7 @@ export default function Login() {
                 <input
                   type={showPin ? "text" : "password"}
                   inputMode="numeric"
+                  autoFocus
                   autoComplete="current-password"
                   placeholder="Enter PIN"
                   aria-label="Login PIN"
@@ -556,60 +470,6 @@ export default function Login() {
               </div>
 
             </label>
-
-            {/* NUMERIC KEYPAD */}
-
-            <div className="login-keypad">
-
-              {[
-                "1", "2", "3",
-                "4", "5", "6",
-                "7", "8", "9",
-              ].map((number) => (
-                <button
-                  key={number}
-                  type="button"
-                  className="login-key"
-                  disabled={submitting}
-                  onClick={() =>
-                    handleNumber(number)
-                  }
-                >
-                  {number}
-                </button>
-              ))}
-
-              <button
-                type="button"
-                className="login-key login-clear"
-                disabled={submitting}
-                onClick={handleClear}
-              >
-                Clear
-              </button>
-
-              <button
-                type="button"
-                className="login-key"
-                disabled={submitting}
-                onClick={() =>
-                  handleNumber("0")
-                }
-              >
-                0
-              </button>
-
-              <button
-                type="button"
-                className="login-key"
-                disabled={submitting}
-                aria-label="Delete last digit"
-                onClick={handleDelete}
-              >
-                <Delete size={24} />
-              </button>
-
-            </div>
 
             {/* SIGN IN BUTTON */}
 

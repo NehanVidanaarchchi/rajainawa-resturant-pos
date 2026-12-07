@@ -1,0 +1,39 @@
+.takeaway-filters,
+.takeaway-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.takeaway-filters [aria-pressed="true"] {
+  background: var(--surface-sage);
+  border-color: var(--border-success);
+}
+
+.takeaway-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+  margin-block: 16px;
+}
+
+.takeaway-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-lg);
+  background: var(--app-surface);
+}
+
+.takeaway-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.takeaway-card h2 { font-size: 16px; overflow-wrap: anywhere; }
+.takeaway-card p { color: var(--app-muted); }
+.takeaway-card p strong { text-transform: capitalize; }
+.takeaway-total { font-size: 21px; }

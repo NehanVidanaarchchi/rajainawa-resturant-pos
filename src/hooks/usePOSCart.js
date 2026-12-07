@@ -38,6 +38,7 @@ export default function usePOSCart(projectId, restaurantId, userId) {
       productId: product.id, productName: product.name,
       variantId: variant.id, variantName: variant.name,
       unitPrice: variant.price, quantity,
+      serviceChargeEligible: product.serviceChargeEligible === true,
     };
 
     return setItems(tableId, (items) => {
@@ -58,18 +59,18 @@ export default function usePOSCart(projectId, restaurantId, userId) {
     draftsLoading: !stored,
     addItem,
     setItems,
-    prepareSubmission(tableId, expectedItems) {
+    prepareSubmission(tableId, expectedItems, targetOrderId) {
       return update(tableId, (cart) => {
         if (JSON.stringify(cart.items) !== JSON.stringify(expectedItems)) {
           throw new Error("This draft changed in another window. Review it before sending.");
         }
         if (cart.pendingId) return cart;
-        return { ...cart, pendingId: crypto.randomUUID() };
+        return { ...cart, pendingId: crypto.randomUUID(), targetOrderId };
       });
     },
     finishSubmission(tableId, pendingId, discardItems) {
       return update(tableId, (cart) => cart.pendingId !== pendingId ? cart
-        : discardItems ? { items: [] } : { ...cart, pendingId: null });
+        : discardItems ? { items: [] } : { ...cart, pendingId: null, targetOrderId: null });
     },
   };
 }

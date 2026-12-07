@@ -275,6 +275,9 @@ export function createReceiptHTML(
           ${line("Subtotal", receiptMoney(receipt.subtotal))}
 
           ${receipt.unpaid ? "" : line("Discount", receiptMoney(receipt.discountAmount))}
+          ${receipt.serviceCharge > 0 ? line(
+            `Service charge (${receipt.serviceChargeRateBps / 100}%)`, receiptMoney(receipt.serviceCharge)
+          ) : ""}
 
           <div class="divider"></div>
 
