@@ -4,8 +4,9 @@ import { requireCashier } from "./permissionService";
 import { MAX_LINES, priceDirectItems } from "./directOrderService";
 import { aggregateTicketStatus, ticketCounts } from "./orderTicketState";
 import { calculateEligibleCents } from "./serviceChargeService";
+import { prepareVariantSale, writeVariantSale } from "./variantStockService";
 
-export async function appendDirectItems({ restaurantId, userId, orderId, requestId, items }) {
+export async function appendDirectItems({ restaurantId, userId, orderId, requestId, items, skipKitchen = false }) {
   let step = "staff profile read";
   function reportFailure(error) {
     if (firestoreDebug) {
@@ -30,8 +31,9 @@ export async function appendDirectItems({ restaurantId, userId, orderId, request
   const restaurant = doc(db, "restaurants", restaurantId);
   const bill = doc(restaurant, "orders", orderId);
   const ticket = doc(restaurant, "kitchenTickets", requestId);
-  const fingerprint = JSON.stringify(items.map(({ productId, variantId, unitPrice, quantity }) =>
-    [productId, variantId, unitPrice, quantity]));
+  const lines = items.map(({ productId, variantId, unitPrice, quantity }) =>
+    [productId, variantId, unitPrice, quantity]);
+  const fingerprint = JSON.stringify(skipKitchen ? { lines, skipKitchen } : lines);
 
   return runTransaction(db, async (tx) => {
     step = "existing kitchen ticket read";
@@ -45,27 +47,30 @@ export async function appendDirectItems({ restaurantId, userId, orderId, request
     step = "customer bill read";
     const order = (await tx.get(bill)).data();
     step = "validate customer bill";
-    if (!order?.requestFingerprint || order.paymentStatus !== "unpaid" || order.ticketCount >= 50) {
-      throw new Error("Select an open direct bill with fewer than 50 kitchen tickets.");
+    if (!order?.requestFingerprint || order.paymentStatus !== "unpaid" || order.ticketCount >= 200) {
+      throw new Error("Select an open direct bill with room for more kitchen tickets.");
     }
     if (!Array.isArray(order.items) || !Number.isSafeInteger(order.totalCents) ||
         !Number.isInteger(order.ticketCount) || order.restaurantId !== restaurantId) {
       throw new Error("This bill needs migration before more items can be added.");
     }
     const counts = { ...ticketCounts(order) };
-    counts.pending++;
+    const status = skipKitchen ? "served" : "pending";
+    counts[status]++;
     step = "read catalog and validate prices";
-    const additions = await priceDirectItems(restaurant, items, requestId);
+    const additions = await priceDirectItems(restaurant, items, requestId, tx);
+    const stockSale = await prepareVariantSale(tx, restaurant, requestId, additions, userId);
     const extra = additions.reduce((sum, item) => sum + item.lineTotalCents, 0);
-    if (extra <= 0) throw new Error("The additional ticket total must be positive.");
+    if (extra < 0) throw new Error("The additional ticket total cannot be negative.");
     const totalCents = order.totalCents + extra;
     const ticketNumber = order.ticketCount + 1;
     tx.set(ticket, {
       orderId, orderNumber: order.orderNumber, restaurantId, orderType: order.orderType,
       tableId: order.tableId, tableName: order.tableName, ticketNumber, items: additions,
-      status: "pending", cashierName: Object.hasOwn(staff, "name") ? staff.name : staff.username, createdBy: userId,
+      status, cashierName: Object.hasOwn(staff, "name") ? staff.name : staff.username, createdBy: userId,
       requestFingerprint: fingerprint, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
+    writeVariantSale(tx, stockSale);
     tx.update(bill, {
       items: [...order.items, ...additions], subtotal: totalCents / 100, total: totalCents / 100, totalCents,
       serviceEligibleCents: (order.serviceEligibleCents ?? 0) + calculateEligibleCents(additions),

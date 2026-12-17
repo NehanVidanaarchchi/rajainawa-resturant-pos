@@ -1,0 +1,150 @@
+﻿html {
+  scroll-padding-block-start: calc(var(--header-height) + 32px);
+}
+
+body {
+  font-size: var(--font-base);
+  line-height: var(--line-height);
+  overflow-wrap: break-word;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+  scroll-margin-block: var(--space-2);
+}
+
+:where(.login-input, .ui-input-wrapper, .ui-select-wrapper):focus-within {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ui-button,
+.ui-icon-button,
+.sidebar-link,
+.sidebar-logout,
+.mobile-menu-button,
+.sidebar-close,
+.topbar-fullscreen,
+.pw-order-panel :is(.management-primary, .management-secondary),
+.pos-quantity button,
+.pos-remove {
+  min-height: var(--touch-target);
+}
+
+.ui-icon-button,
+.mobile-menu-button,
+.sidebar-close,
+.topbar-fullscreen,
+.pos-quantity button,
+.pos-remove {
+  min-width: var(--touch-target);
+}
+
+.ui-input-wrapper,
+.ui-select-wrapper,
+.login-input {
+  min-height: var(--input-height);
+  border-color: var(--border-strong);
+}
+
+.ui-input,
+.ui-select { font-size: 1rem; }
+
+.ui-input::placeholder { color: var(--text-muted); opacity: 1; }
+
+input:is([type="checkbox"], [type="radio"]) {
+  accent-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.skip-link {
+  position: fixed;
+  inset: 12px auto auto 12px;
+  z-index: 1000;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-text);
+  font-weight: 700;
+  transform: translateY(calc(-100% - 24px));
+}
+
+.skip-link:focus { transform: none; }
+
+.accessible-checkbox {
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.accessible-checkbox:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-light);
+}
+
+.accessible-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.accessible-checkbox-label:has(input:disabled) { cursor: not-allowed; }
+
+.accessible-checkbox-label input {
+  width: 22px;
+  height: 22px;
+}
+
+.accessible-checkbox-description {
+  margin: 0 var(--space-3) var(--space-2) calc(22px + 2 * var(--space-3));
+  color: var(--text-secondary);
+  font-size: var(--font-sm);
+}
+
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+
+  .pw-category[aria-pressed="true"],
+  .sidebar-link[aria-current="page"],
+  .accessible-checkbox:has(input:checked) {
+    border-color: Highlight;
+    box-shadow: inset 0 0 0 1px Highlight;
+  }
+}
+
+@media (max-width: 600px) {
+  .ui-modal-footer { flex-wrap: wrap; }
+  .ui-modal-footer > button { flex: 1 1 9rem; }
+}
+
+.ui-input-action { min-width: var(--touch-target); min-height: var(--touch-target); }
+
+.restaurant-table .table-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.restaurant-table .table-status.reserved { color: var(--info); }
+
+@media (max-width: 400px) {
+  .topbar-left,
+  .topbar-left > div { min-width: 0; }
+  .topbar-left h2 { overflow-wrap: anywhere; }
+}

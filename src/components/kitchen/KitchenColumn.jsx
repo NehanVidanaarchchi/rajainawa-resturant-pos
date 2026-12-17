@@ -9,6 +9,7 @@ import KitchenOrderCard from
   "./KitchenOrderCard";
 
 const config = {
+  active: { title: "Active tickets", icon: ClipboardList, empty: "No active tickets" },
   pending: {
     title: "Pending",
     icon: Clock3,

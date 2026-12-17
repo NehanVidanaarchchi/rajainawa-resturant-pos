@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { getServiceChargeSettings, saveServiceChargeSettings } from "../../services/serviceChargeService";
+import { AccessibleCheckbox } from "../ui";
 import { formatCurrency } from "../../utils/currency";
 import "../../styles/service-charge.css";
 
@@ -46,14 +47,12 @@ export default function ServiceChargeSettings({ restaurantId, isOnline }) {
       {!settings && !error && <p className="management-notice">{isOnline ? "Loading settings…" : "Connect to load settings."}</p>}
       {settings && (
         <form className="service-charge-form" onSubmit={save}>
-          <label className="management-check">
-            <input type="checkbox" checked={settings.enabled} disabled={!isOnline || saving}
-              onChange={(event) => setSettings({ ...settings, enabled: event.target.checked })} />
-            Enable optional service charge at checkout
-          </label>
+          <AccessibleCheckbox label="Enable optional service charge at checkout"
+            checked={settings.enabled} disabled={!isOnline || saving}
+            onChange={(enabled) => setSettings({ ...settings, enabled })} />
           <label className="management-field">
             <span>Service charge percentage</span>
-            <input type="number" min="0" max="100" step="0.01" required value={settings.percentage}
+            <input type="number" min={settings.enabled ? "0.01" : "0"} max="100" step="0.01" required value={settings.percentage}
               disabled={!isOnline || saving}
               onChange={(event) => setSettings({ ...settings, percentage: event.target.value })} />
           </label>

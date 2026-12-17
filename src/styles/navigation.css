@@ -1,0 +1,81 @@
+﻿.app-shell {
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 82px;
+}
+
+.app-sidebar {
+  --app-sidebar: var(--surface);
+  --nav-border: var(--border);
+  --nav-text: var(--text-primary);
+  --nav-muted: var(--text-secondary);
+  --nav-raised: var(--primary-light);
+  --nav-focus: var(--focus-ring);
+}
+
+.app-sidebar .sidebar-logo {
+  background: var(--primary);
+  color: var(--primary-text);
+}
+
+.sidebar-navigation {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.app-sidebar .sidebar-link {
+  min-height: 52px;
+  font-size: var(--font-base);
+  color: var(--text-primary);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.app-sidebar .sidebar-link:hover {
+  background: var(--primary-light);
+  border-color: var(--border-success);
+  color: var(--primary);
+}
+
+.app-sidebar .sidebar-link[aria-current="page"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
+  box-shadow: none;
+}
+
+.app-sidebar .sidebar-link[aria-current="page"]:hover {
+  background: var(--primary-hover);
+}
+
+.app-sidebar .sidebar-link[aria-current="page"]:focus-visible {
+  outline-color: var(--primary-text);
+}
+
+.sidebar-bottom .sidebar-logout {
+  font-size: var(--font-sm);
+  border-color: var(--border-strong);
+}
+
+.sidebar-bottom .sidebar-logout:hover {
+  background: var(--danger-light);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.sidebar-bottom :is(.sidebar-update, .sidebar-toggle):hover {
+  background: var(--primary-light);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.app-topbar { background: var(--surface); }
+
+@media (forced-colors: active) {
+  .app-sidebar .sidebar-link[aria-current="page"] {
+    border-color: Highlight;
+  }
+
+  .app-sidebar .sidebar-link[aria-current="page"]:focus-visible {
+    outline-color: Highlight;
+  }
+}

@@ -1,3 +1,4 @@
+﻿import { pricingRef, pricingState, variantPrice } from "./pricingService";
 import {
   doc,
   getDocFromServer,
@@ -7,6 +8,7 @@ import {
 
 import { db, firestoreDebug } from "../config/firebase";
 import { calculateEligibleCents } from "./serviceChargeService";
+import { prepareVariantSale, writeVariantSale } from "./variantStockService";
 
 import {
   requireCashier,
@@ -40,6 +42,7 @@ function validateId(value) {
 }
 
 export async function createDirectOrder({
+  skipKitchen = false,
   restaurantId,
   userId,
   tableId,
@@ -55,7 +58,15 @@ export async function createDirectOrder({
   let step = "staff profile";
   function reportFailure(error) {
     if (firestoreDebug) {
-      console.error("Direct order failed", { step, code: error.code, message: error.message });
+      console.error("ORDER SUBMISSION FAILED", {
+        step,
+        restaurantId,
+        tableId,
+        requestId,
+        code: error.code,
+        message: error.message,
+        stack: error.stack,
+      });
     }
     throw error;
   }
@@ -148,6 +159,7 @@ export async function createDirectOrder({
   );
 
   const fingerprint = JSON.stringify({
+    ...(skipKitchen && { skipKitchen: true }),
     restaurantId,
     userId,
     tableId,
@@ -209,7 +221,7 @@ export async function createDirectOrder({
       const productSnapshots =
         await Promise.all(
           productRefs.map((reference) =>
-            getDocFromServer(reference)
+            transaction.get(reference)
           )
         );
 
@@ -250,7 +262,7 @@ export async function createDirectOrder({
         if (
           table.active !== true ||
           table.status !== "available" ||
-          table.activeOrderId
+          table.activeOrderId !== null
         ) {
           throw new Error(
             "This table is unavailable or already occupied."
@@ -261,7 +273,8 @@ export async function createDirectOrder({
       }
 
       step = "validate order lines";
-      const orderItems = await priceDirectItems(restaurantRef, items, requestId, productSnapshots);
+      const orderItems = await priceDirectItems(restaurantRef, items, requestId, transaction, productSnapshots);
+      const stockSale = await prepareVariantSale(transaction, restaurantRef, requestId, orderItems, cashier.uid);
 
       const totalCents = orderItems.reduce(
         (sum, item) =>
@@ -307,7 +320,7 @@ export async function createDirectOrder({
 
         currency: "LKR",
 
-        status: "pending",
+        status: skipKitchen ? "served" : "pending",
 
         paymentStatus: "unpaid",
 
@@ -344,7 +357,7 @@ export async function createDirectOrder({
 
         items: orderItems,
 
-        status: "pending",
+        status: order.status,
 
         cashierName: order.cashierName,
 
@@ -356,7 +369,17 @@ export async function createDirectOrder({
       };
 
       step = tableRef ? "atomic order, ticket, and table commit" : "atomic order and ticket commit";
+      if (firestoreDebug) {
+        console.groupCollapsed("RAJAINAWA ORDER DEBUG");
+        console.log("Restaurant ID:", restaurantId);
+        console.log("Table ID:", tableId);
+        console.log("Table document:", tableSnapshot?.data() ?? null);
+        console.log("Order document:", order);
+        console.log("Kitchen ticket:", ticket);
+        console.groupEnd();
+      }
       transaction.set(orderRef, order);
+      writeVariantSale(transaction, stockSale);
 
       transaction.set(ticketRef, ticket);
 
@@ -380,10 +403,15 @@ export async function createDirectOrder({
   ).catch(reportFailure);
 }
 
-export async function priceDirectItems(restaurantRef, items, requestId, productSnapshots) {
+export async function priceDirectItems(restaurantRef, items, requestId, transaction, productSnapshots) {
   productSnapshots ??= await Promise.all(items.map((item) =>
-    getDocFromServer(doc(restaurantRef, "products", item.productId)),
+    transaction.get(doc(restaurantRef, "products", item.productId)),
   ));
+  const scheduled = productSnapshots.some((snapshot) => snapshot.data()?.variants?.some(
+    (size) => variantPrice(size, false) !== variantPrice(size, true),
+  ));
+  const pricing = scheduled ? await transaction.get(pricingRef(restaurantRef)) : null;
+  const { lunch } = pricingState(Date.now(), pricing?.data());
 
   const categories = await Promise.all(productSnapshots.map((snapshot) => {
     const categoryId = snapshot.data()?.categoryId;
@@ -439,7 +467,7 @@ export async function priceDirectItems(restaurantRef, items, requestId, productS
       const variant = variants[variantIndex];
 
       const unitPriceCents =
-        toCents(variant.price);
+        toCents(variantPrice(variant, lunch));
 
       if (
         toCents(item.unitPrice) !==

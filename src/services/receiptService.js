@@ -150,7 +150,7 @@ async function readReceipt(
     await getDocFromServer(paymentRef);
 
   if (!paymentSnapshot.exists()) {
-    throw new Error("Payment record not found.");
+    throw Object.assign(new Error("Payment record not found."), { code: "not-found" });
   }
 
   const payment = paymentSnapshot.data();
@@ -251,7 +251,7 @@ export async function getReceipt(restaurantId, paymentId, userId) {
         .catch((error) => console.error("Receipt cache failed:", error.name));
       return receipt;
     } catch (error) {
-      if (error.code === "permission-denied" || error.code === "unauthenticated") {
+      if (["permission-denied", "unauthenticated", "not-found"].includes(error.code)) {
         await localDB.settings.delete(key).catch(() => {});
       }
       if (error.code !== "unavailable" && error.code !== "deadline-exceeded") throw error;

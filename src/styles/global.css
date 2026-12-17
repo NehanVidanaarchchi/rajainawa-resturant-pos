@@ -1,53 +1,8 @@
+﻿@import "./tokens.css";
+
 :root {
-  color-scheme: dark;
-  --primary: #282623;
-  --primary-hover: #35312c;
-
-  --accent: #a9dab5;
-  --accent-hover: #bde9c7;
-  --accent-light: #293d30;
-  --on-accent: #15261b;
-
-  --background: #191816;
-  --surface: #2b2925;
-  --surface-raised: #332f2a;
-  --surface-inset: #22201e;
-  --surface-sage: #34493b;
-  --surface-clay: #49362d;
-  --surface-sand: #42392b;
-  --surface-success: #293e32;
-  --surface-warning: #403525;
-  --surface-danger: #442f2e;
-  --surface-info: #293c50;
-
-  --text-primary: #f3f1e8;
-  --text-secondary: #d3cabd;
-  --text-muted: #bdb4a8;
-
-  --border: #504943;
-
-  --success: #a9dab5;
-  --danger: #ffc1b8;
-  --warning: #f0c78e;
-  --info: #a6c8ed;
-  --border-success: #526b58;
-  --border-warning: #745c3e;
-  --border-danger: #795253;
-
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-
-  --shadow-sm: 0 8px 24px rgb(0 0 0 / 15%);
-
-  --shadow-md: 0 24px 60px rgb(0 0 0 / 25%);
-
-  --sidebar-width: 250px;
-
-  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-family);
   font-synthesis: none;
-
   color: var(--text-primary);
   background: var(--background);
 }
@@ -69,11 +24,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   min-height: 100dvh;
-  background:
-    radial-gradient(ellipse at 8% 0%, #514336, transparent 48%),
-    radial-gradient(ellipse at 92% 90%, #2b3931, transparent 53%),
-    var(--background);
-  background-attachment: fixed;
+  background: var(--background);
 }
 
 .brand-mark {

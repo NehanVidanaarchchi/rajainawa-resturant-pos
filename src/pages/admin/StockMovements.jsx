@@ -1,3 +1,4 @@
+﻿import VariantStockHistory from "../../components/admin/VariantStockHistory";
 import { useState } from "react";
 
 import {
@@ -66,6 +67,7 @@ export default function StockMovements() {
 
   return (
     <section className="management-page">
+      <VariantStockHistory key={profile.restaurantId} restaurantId={profile.restaurantId} />
 
       <div className="page-heading">
         <div>

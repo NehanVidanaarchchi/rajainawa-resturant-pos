@@ -21,6 +21,7 @@ export default function KitchenOrderCard({
   updating,
   onUpdate,
 }) {
+  const direct = Number.isInteger(order.items?.[0]?.variantIndex);
   const isPending =
     order.status === "pending";
 
@@ -150,6 +151,8 @@ export default function KitchenOrderCard({
         </div>
       )}
 
+      <details>
+        <summary>Open ticket</summary>
       <div className="kds-ticket-items">
 
         {order.items?.map(
@@ -195,7 +198,13 @@ export default function KitchenOrderCard({
           Cashier: {order.cashierName || "—"}
         </span>
 
-        {isPending && (
+        {direct && (
+          <button type="button" className="kds-action pending" disabled={!isOnline || updating}
+            onClick={() => onUpdate(order.id, "served")}>
+            {updating ? "Completing…" : "Ready to Serve"}
+          </button>
+        )}
+        {!direct && isPending && (
           <button
             type="button"
             className="kds-action pending"
@@ -220,7 +229,7 @@ export default function KitchenOrderCard({
           </button>
         )}
 
-        {isPreparing && (
+        {!direct && isPreparing && (
           <button
             type="button"
             className="kds-action preparing"
@@ -245,7 +254,7 @@ export default function KitchenOrderCard({
           </button>
         )}
 
-        {isReady && (
+        {!direct && isReady && (
           <div className="kds-ready-label">
             <CheckCircle2 size={19} />
             Ready to serve
@@ -254,6 +263,7 @@ export default function KitchenOrderCard({
 
       </div>
 
+    </details>
     </article>
   );
 }

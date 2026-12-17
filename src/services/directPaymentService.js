@@ -4,7 +4,7 @@ import { getBusinessDate } from "../utils/businessDate";
 import { toCents } from "../utils/currency";
 import { requireCashier } from "./permissionService";
 import { ticketCounts } from "./orderTicketState";
-import { calculateServiceCharge, getServiceChargeSettings } from "./serviceChargeService";
+import { calculateServiceCharge, serviceChargeRef } from "./serviceChargeService";
 
 function rejectPayment(message) {
   throw Object.assign(new Error(message), { code: "functions/failed-precondition" });
@@ -33,6 +33,7 @@ export async function completeDirectPayment(input) {
   const paymentRef = doc(restaurant, "payments", orderId);
   const ticketRef = doc(restaurant, "kitchenTickets", orderId);
   const receiptRef = doc(restaurant, "settings", "receipt");
+  const counterRef = doc(restaurant, "counters", "receipts");
 
   return runTransaction(db, async (transaction) => {
     const existing = await transaction.get(paymentRef);
@@ -72,8 +73,9 @@ export async function completeDirectPayment(input) {
     let serviceChargeRateBps = 0;
     let serviceChargeCents = 0;
     if (input.applyServiceCharge === true) {
-      const settings = await getServiceChargeSettings(staff.restaurantId);
-      if (!settings.enabled || settings.rateBps <= 0 || order.serviceEligibleCents <= 0 ||
+      const settings = (await transaction.get(serviceChargeRef(staff.restaurantId))).data();
+      if (settings?.enabled !== true || !Number.isInteger(settings.rateBps) ||
+          settings.rateBps <= 0 || settings.rateBps > 10000 || order.serviceEligibleCents <= 0 ||
           !Number.isSafeInteger(order.serviceEligibleCents) ||
           settings.rateBps !== input.expectedServiceChargeRateBps) {
         rejectPayment("Service charge settings changed or this bill is exempt. Reopen checkout.");
@@ -90,8 +92,14 @@ export async function completeDirectPayment(input) {
     }
 
     const changeCents = receivedCents - totalCents;
+    const counter = await transaction.get(counterRef);
+    const lastNumber = counter.exists() ? counter.data().lastNumber : 0;
+    if (!Number.isSafeInteger(lastNumber) || lastNumber < 0 || lastNumber >= Number.MAX_SAFE_INTEGER) {
+      rejectPayment("The receipt counter is invalid. Contact an administrator.");
+    }
+    const nextNumber = lastNumber + 1;
     const payment = {
-      orderId, receiptNumber: "RCPT-" + orderId, restaurantId: staff.restaurantId, businessDate: getBusinessDate(),
+      orderId, receiptNumber: String(nextNumber).padStart(2, "0"), restaurantId: staff.restaurantId, businessDate: getBusinessDate(),
       orderNumber: order.orderNumber, orderType: order.orderType, tableId: order.tableId, tableName: order.tableName,
       items: order.items, ...(receipt.exists() && { receiptSettings: receipt.data() }),
       subtotal: originalCents / 100, originalTotal: originalCents / 100, total: totalCents / 100,
@@ -103,6 +111,7 @@ export async function completeDirectPayment(input) {
       processedBy: staff.uid, discountApprovedBy: discountCents > 0 ? staff.uid : null, createdAt: serverTimestamp(),
     };
     transaction.set(paymentRef, payment);
+    transaction.set(counterRef, { lastNumber: nextNumber, lastPaymentId: orderId, updatedAt: serverTimestamp() });
     transaction.update(orderRef, {
       status: !takeaway || order.status === "served" ? "completed" : order.status,
       paymentStatus: "paid", paymentId: orderId, paidTotal: payment.total,

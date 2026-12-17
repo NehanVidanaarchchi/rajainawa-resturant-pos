@@ -926,6 +926,109 @@ function validateOrderId(value) {
   }
 }
 
+exports.cancelUnpaidOrder = onCall(options, async (request) => {
+  const { orderId, reason } = request.data ?? {};
+  validateOrderId(orderId);
+  const note = typeof reason === "string" ? reason.trim() : "";
+  if (!note || note.length > 500) {
+    throw new HttpsError("invalid-argument", "Enter a cancellation reason of up to 500 characters.");
+  }
+
+  return db.runTransaction(async (transaction) => {
+    const staff = await getOrderOperator(transaction, request, ["admin", "cashier"]);
+    const restaurant = db.collection("restaurants").doc(staff.restaurantId);
+    const orderRef = restaurant.collection("orders").doc(orderId);
+    const order = (await transaction.get(orderRef)).data();
+    if (order?.status === "cancelled") return { alreadyCancelled: true };
+    if (order?.paymentStatus !== "unpaid" || !["pending", "preparing", "ready", "served"].includes(order.status)) {
+      throw new HttpsError("failed-precondition", "Only active unpaid orders can be cancelled.");
+    }
+    const payment = await transaction.get(restaurant.collection("payments").doc(orderId));
+    if (payment.exists) throw new HttpsError("failed-precondition", "This order already has a payment.");
+
+    const tickets = await transaction.get(restaurant.collection("kitchenTickets").where("orderId", "==", orderId));
+    if (!tickets.size || tickets.size !== order.ticketCount) {
+      throw new HttpsError("failed-precondition", "The order's kitchen tickets need review before cancellation.");
+    }
+    const tableRef = order.tableId ? restaurant.collection("tables").doc(order.tableId) : null;
+    const table = tableRef ? (await transaction.get(tableRef)).data() : null;
+    if (tableRef && (table?.status !== "occupied" || table.activeOrderId !== orderId)) {
+      throw new HttpsError("failed-precondition", "The table assignment changed. Reload the order.");
+    }
+
+    const movements = restaurant.collection("variantStockMovements");
+    const saleSnapshots = await transaction.getAll(...tickets.docs.map((ticket) => movements.doc(`sale_${ticket.id}`)));
+    const totals = new Map();
+    for (const snapshot of saleSnapshots) {
+      if (!snapshot.exists) continue;
+      const sale = snapshot.data();
+      if (sale.type !== "sale" || !Number.isSafeInteger(sale.delta) || sale.delta >= 0 ||
+          sale.stockId !== `${sale.productId}:${sale.variantId}`) {
+        throw new HttpsError("failed-precondition", "A stock deduction needs review before cancellation.");
+      }
+      const current = totals.get(sale.stockId);
+      totals.set(sale.stockId, { sale, quantity: (current?.quantity ?? 0) - sale.delta });
+    }
+    const stockSnapshots = totals.size ? await transaction.getAll(...Array.from(totals.keys(), (id) =>
+      restaurant.collection("variantStocks").doc(id))) : [];
+
+    // Legacy callable orders recorded ingredient movements instead of variant sales.
+    const ingredientMovements = restaurant.collection("stockMovements");
+    const ingredientTotals = new Map();
+    if (!order.requestFingerprint) {
+      const ticketIds = tickets.docs.map((ticket) => ticket.id);
+      for (let offset = 0; offset < ticketIds.length; offset += 30) {
+        const sales = await transaction.get(ingredientMovements.where("reference", "in", ticketIds.slice(offset, offset + 30)));
+        for (const snapshot of sales.docs) {
+          const sale = snapshot.data();
+          if (sale.type !== "sale") continue;
+          validateStockQuantity(-sale.quantity);
+          ingredientTotals.set(sale.ingredientId, (ingredientTotals.get(sale.ingredientId) ?? 0) - sale.quantity);
+        }
+      }
+    }
+    const ingredients = ingredientTotals.size ? await transaction.getAll(...Array.from(ingredientTotals.keys(), (id) =>
+      restaurant.collection("inventory").doc(id))) : [];
+
+    if (1 + tickets.size + Number(Boolean(tableRef)) + 2 * (stockSnapshots.length + ingredients.length) > 500) {
+      throw new HttpsError("failed-precondition", "This order is too large for a single inventory reversal.");
+    }
+    const now = FieldValue.serverTimestamp();
+    for (const snapshot of stockSnapshots) {
+      const { sale, quantity: delta } = totals.get(snapshot.id);
+      const previous = snapshot.data()?.quantity;
+      const quantity = previous + delta;
+      if (!Number.isSafeInteger(previous) || previous < 0 || quantity > 100000000) {
+        throw new HttpsError("failed-precondition", "A stock balance needs review before cancellation.");
+      }
+      const movement = movements.doc();
+      transaction.update(snapshot.ref, { quantity, movementId: movement.id, updatedAt: now });
+      transaction.create(movement, {
+        type: "cancellation", orderId, stockId: snapshot.id, productId: sale.productId,
+        variantId: sale.variantId, productName: sale.productName, variantName: sale.variantName,
+        variantIndex: sale.variantIndex, previous, quantity, delta, reason: note, uid: staff.uid, createdAt: now,
+      });
+    }
+    for (const snapshot of ingredients) {
+      const delta = ingredientTotals.get(snapshot.id);
+      const ingredient = snapshot.data();
+      const previous = ingredient?.quantity;
+      validateStockQuantity(previous);
+      validateStockQuantity(previous + delta);
+      transaction.update(snapshot.ref, { quantity: previous + delta, updatedAt: now });
+      transaction.create(ingredientMovements.doc(), {
+        type: "cancellation", ingredientId: snapshot.id, ingredientName: ingredient.name, unit: ingredient.unit,
+        quantity: delta, previousStock: previous, newStock: previous + delta, reference: orderId,
+        reason: note, createdBy: staff.uid, staffName: staff.name || staff.username, createdAt: now,
+      });
+    }
+    for (const ticket of tickets.docs) transaction.update(ticket.ref, { status: "cancelled", updatedAt: now, updatedBy: staff.uid });
+    if (tableRef) transaction.update(tableRef, { status: "available", activeOrderId: null, updatedAt: now });
+    transaction.update(orderRef, { status: "cancelled", cancellationReason: note, cancelledAt: now, cancelledBy: staff.uid, updatedAt: now });
+    return { alreadyCancelled: false };
+  });
+});
+
 function getCombinedOrderStatus(tickets) {
   if (
     tickets.every(
@@ -2945,7 +3048,7 @@ exports.closeCashDay = onCall(
       );
     }
 
-    const opening = paymentCents(openingCash);
+    const legacyOpening = paymentCents(openingCash);
     const counted = paymentCents(countedCash);
     const otherOut = paymentCents(otherCashOut);
 
@@ -2979,10 +3082,13 @@ exports.closeCashDay = onCall(
           };
         }
 
+        const openingRecord = await transaction.get(restaurantRef.collection("cashOpenings").doc(businessDate));
+        const opening = openingRecord.exists ? openingRecord.data().amountCents : legacyOpening;
         const paymentCollection = restaurantRef.collection("payments");
-        const [currentPayments, historicalPayments] = await Promise.all([
+        const [currentPayments, historicalPayments, voids] = await Promise.all([
           transaction.get(paymentCollection.where("businessDate", "==", businessDate)),
           transaction.get(paymentCollection.where("createdAt", ">=", start).where("createdAt", "<", end)),
+          transaction.get(restaurantRef.collection("paymentVoids").where("businessDate", "==", businessDate)),
         ]);
         const payments = [...currentPayments.docs, ...historicalPayments.docs.filter((entry) => !entry.data().businessDate)];
 
@@ -3000,7 +3106,9 @@ exports.closeCashDay = onCall(
         let cashSales = 0;
         let cashExpenses = 0;
 
+        const voidedIds = new Set(voids.docs.map((document) => document.id));
         payments.forEach((document) => {
+          if (voidedIds.has(document.id)) return;
           const value = document.data();
 
           if (

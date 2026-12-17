@@ -1,4 +1,4 @@
-/* =================================
+﻿/* =================================
    KITCHEN DISPLAY SYSTEM
 ================================= */
 
@@ -321,7 +321,7 @@
   padding: 12px;
   margin: 0 14px 12px;
   border-radius: 8px;
-  background: #26352a;
+  background: var(--surface-success);
   color: var(--kds-ready);
 }
 
@@ -346,7 +346,7 @@
 }
 
 .kds-order-card.preparing .kds-timer {
-  background: #242f3c;
+  background: var(--surface-info);
   color: var(--kds-preparing);
 }
 
@@ -442,8 +442,12 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  font-size: 12px;
+  padding: 0.5rem 0.75rem;
+  font-size: var(--font-sm);
   font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
   transition: 0.2s ease;
 }
 
@@ -621,4 +625,22 @@
   .kds-column-content {
     grid-template-columns: 1fr;
   }
+}
+
+.kds-column.active .kds-column-content {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  align-items: start;
+}
+
+.kds-order-card summary {
+  min-height: var(--touch-target);
+  padding: 12px 14px;
+  color: var(--primary);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kds-order-card summary:focus-visible {
+  outline-offset: -3px;
 }

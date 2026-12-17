@@ -1,3 +1,5 @@
+import useConfirm from "../../hooks/useConfirm";
+import { AccessibleCheckbox } from "../../components/ui";
 import { useState } from "react";
 
 import {
@@ -22,10 +24,13 @@ import useNetwork from "../../hooks/useNetwork";
 import useRestaurantCollection from "../../hooks/useRestaurantCollection";
 
 import {
+  MAX_PRODUCT_VARIANTS,
+  getProductCosts,
   saveProduct,
   archiveProduct,
   restoreProduct,
   setProductAvailability,
+  setProductServiceChargeEligibility,
 } from "../../services/menuService";
 
 import {
@@ -39,6 +44,8 @@ import "../../styles/menu.css";
 function getEmptyForm() {
   return {
     name: "",
+    staffName: "",
+    searchAliases: "",
     categoryId: "",
     description: "",
     imageUrl: "",
@@ -46,16 +53,19 @@ function getEmptyForm() {
     serviceChargeEligible: false,
     variants: [
       {
+        id: "normal",
         name: "Normal",
         price: "",
         enabled: true,
       },
       {
+        id: "medium",
         name: "Medium",
         price: "",
         enabled: false,
       },
       {
+        id: "large",
         name: "Large",
         price: "",
         enabled: false,
@@ -72,6 +82,7 @@ function formatPrice(value) {
 }
 
 export default function Products() {
+  const confirm = useConfirm();
   const { profile } = useAuth();
 
   const restaurantId = profile.restaurantId;
@@ -185,19 +196,34 @@ export default function Products() {
     setModalOpen(true);
   }
 
-  function openEdit(product) {
+  async function openEdit(product) {
+    if (saving) return;
+    setSaving(true);
+    let costs;
+    try {
+      costs = await getProductCosts(restaurantId, product.id);
+    } catch (error) {
+      toast.error("Could not load product costs. " + error.message);
+      return;
+    } finally {
+      setSaving(false);
+    }
     setEditingId(product.id);
 
     setForm({
       name: product.name,
+      staffName: product.staffName ?? "",
+      searchAliases: product.searchAliases ?? "",
       categoryId: product.categoryId,
       description: product.description || "",
       imageUrl: product.imageUrl || "",
       available: product.available,
       serviceChargeEligible: product.serviceChargeEligible === true,
-      variants: product.variants.map(
-        (variant) => ({ ...variant })
-      ),
+      hasStoredCosts: costs.size > 0,
+      variants: product.variants.map((variant) => {
+        const id = variant.id ?? variant.name.toLowerCase();
+        return { ...variant, id, costPrice: costs.get(id) ?? "" };
+      }),
     });
 
     setModalOpen(true);
@@ -288,6 +314,19 @@ export default function Products() {
     }
   }
 
+  async function handleServiceCharge(product, eligible) {
+    if (!canEdit || saving) return;
+    setSaving(true);
+    try {
+      await setProductServiceChargeEligibility(restaurantId, product.id, eligible);
+      toast.success("Service charge eligibility updated for new order items.");
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleAvailability(product) {
     if (!canEdit) return;
 
@@ -322,9 +361,7 @@ export default function Products() {
     if (!canEdit) return;
 
     if (
-      !window.confirm(
-        `Archive "${product.name}"?`
-      )
+      !await confirm({ title: "Confirm action", message: `Archive "${product.name}"?` })
     ) return;
 
     try {
@@ -555,6 +592,12 @@ export default function Products() {
                         </div>
                       ))}
                     </dl>
+                    {!product.archived && (
+                      <AccessibleCheckbox label={`Service charge eligible for ${product.name}`}
+                        checked={product.serviceChargeEligible === true}
+                        disabled={!canEdit || saving}
+                        onChange={(eligible) => handleServiceCharge(product, eligible)} />
+                    )}
                   </div>
 
                   <div className="menu-card-actions">
@@ -572,7 +615,7 @@ export default function Products() {
                         </button>
                         <div className="management-actions">
                           <button type="button" title="Edit product" aria-label={`Edit ${product.name}`}
-                            disabled={!canEdit} onClick={() => openEdit(product)}>
+                            disabled={!canEdit || saving} onClick={() => openEdit(product)}>
                             <Pencil size={17} />
                           </button>
                           <button className="danger-action" type="button" title="Archive product"
@@ -689,10 +732,12 @@ export default function Products() {
 
                   <div className="management-field">
 
-                    <label>Product name</label>
+                    <label htmlFor="product-english-name">Product name (English)</label>
 
                     <input
                       required
+                      id="product-english-name"
+                      aria-describedby="product-english-help"
                       maxLength={100}
                       placeholder="Enter product name"
                       value={form.name}
@@ -704,7 +749,21 @@ export default function Products() {
                       }
                     />
 
+                    <small id="product-english-help">Shown on customer receipts.</small>
                   </div>
+
+                  <label className="management-field">
+                    <span>Staff display name (optional)</span>
+                    <input maxLength={100} value={form.staffName}
+                      onChange={(event) => setForm({ ...form, staffName: event.target.value })} />
+                  </label>
+
+                  <label className="management-field">
+                    <span>Search keywords (optional)</span>
+                    <textarea maxLength={500} value={form.searchAliases}
+                      placeholder="Separate Sinhala, Singlish or English keywords with commas"
+                      onChange={(event) => setForm({ ...form, searchAliases: event.target.value })} />
+                  </label>
 
                   <div className="management-field">
 
@@ -765,7 +824,17 @@ export default function Products() {
 
                 <div className="management-field">
 
-                  <label>Size and pricing</label>
+                  <div className="panel-heading">
+                    <h3>Sizes and prices</h3>
+                    <button type="button" className="management-secondary"
+                      disabled={form.variants.length >= MAX_PRODUCT_VARIANTS}
+                      onClick={() => {
+                        const variant = { id: crypto.randomUUID(), name: "", price: "", enabled: true };
+                        setForm((previous) => ({ ...previous, variants: [...previous.variants, variant] }));
+                      }}>
+                      <Plus size={16} aria-hidden="true" /> Add size
+                    </button>
+                  </div>
 
                   <div className="variant-list">
 
@@ -774,27 +843,18 @@ export default function Products() {
 
                         <div
                           className="variant-row"
-                          key={variant.name}
+                          key={variant.id ?? index}
                         >
-
+                          <label className="management-field">
+                            <span>Size name</span>
+                            <input type="text" required maxLength={60} value={variant.name}
+                              placeholder="500 ml, 1 L, or Family pack"
+                              onChange={(event) => updateVariant(index, "name", event.target.value)} />
+                          </label>
                           <label className="management-check">
-
-                            <input
-                              type="checkbox"
-                              checked={
-                                variant.enabled
-                              }
-                              onChange={(event) =>
-                                updateVariant(
-                                  index,
-                                  "enabled",
-                                  event.target.checked
-                                )
-                              }
-                            />
-
-                            {variant.name}
-
+                            <input type="checkbox" checked={variant.enabled}
+                              onChange={(event) => updateVariant(index, "enabled", event.target.checked)} />
+                            Available for ordering
                           </label>
 
                           <div className="variant-price">
@@ -806,6 +866,7 @@ export default function Products() {
                               min="0"
                               max="1000000"
                               step="0.01"
+                              aria-label={`Selling price for ${variant.name || "size " + (index + 1)} (LKR)`}
                               placeholder="0.00"
                               required={
                                 variant.enabled
@@ -826,6 +887,31 @@ export default function Products() {
                             />
 
                           </div>
+                          {["morningPrice", "lunchPrice"].map((field) => (
+                            <label className="management-field" key={field}>
+                              <span>{field === "morningPrice" ? "Morning" : "Lunch"} price (LKR)</span>
+                              <input type="number" min="0" max="1000000" step="0.01"
+                                placeholder="Use standard price" value={variant[field] ?? ""}
+                                onChange={(event) => updateVariant(index, field, event.target.value)} />
+                            </label>
+                          ))}
+                          <label className="management-field">
+                            <span>Cost price (LKR)</span>
+                            <input type="number" min="0" max="1000000" step="0.01"
+                              value={variant.costPrice ?? ""}
+                              onChange={(event) => updateVariant(index, "costPrice", event.target.value)} />
+                          </label>
+                          {variant.costPrice != null && variant.costPrice !== "" && variant.price !== "" && (
+                            <p>Gross profit per unit Rs. {formatPrice(Number(variant.price) - Number(variant.costPrice))}</p>
+                          )}
+                          <button type="button" className="management-secondary"
+                            disabled={form.variants.length <= 1}
+                            aria-label={`Remove ${variant.name || "size " + (index + 1)}`}
+                            onClick={() => setForm((previous) => ({ ...previous,
+                              variants: previous.variants.filter((_, position) => position !== index),
+                            }))}>
+                            Remove
+                          </button>
 
                         </div>
 
@@ -853,11 +939,9 @@ export default function Products() {
                   Available for ordering
 
                 </label>
-                <label className="management-check">
-                  <input type="checkbox" checked={form.serviceChargeEligible}
-                    onChange={(event) => setForm({ ...form, serviceChargeEligible: event.target.checked })} />
-                  Eligible for optional service charge
-                </label>
+                <AccessibleCheckbox label="Eligible for optional service charge"
+                  checked={form.serviceChargeEligible}
+                  onChange={(serviceChargeEligible) => setForm({ ...form, serviceChargeEligible })} />
 
               </div>
 

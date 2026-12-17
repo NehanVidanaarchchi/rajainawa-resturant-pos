@@ -1,6 +1,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { localDB } from "../database/localDB";
 import { draftKey } from "../services/offlineOrderService";
+import { ORDER_BATCH_SIZE } from "../services/orderService";
 
 const empty = { carts: {} };
 
@@ -59,18 +60,23 @@ export default function usePOSCart(projectId, restaurantId, userId) {
     draftsLoading: !stored,
     addItem,
     setItems,
-    prepareSubmission(tableId, expectedItems, targetOrderId) {
+    prepareSubmission(tableId, expectedItems, targetOrderId, skipKitchen) {
       return update(tableId, (cart) => {
         if (JSON.stringify(cart.items) !== JSON.stringify(expectedItems)) {
           throw new Error("This draft changed in another window. Review it before sending.");
         }
         if (cart.pendingId) return cart;
-        return { ...cart, pendingId: crypto.randomUUID(), targetOrderId };
+        // The first ticket on a new bill must establish a positive total.
+        const paidLine = targetOrderId ? -1 : cart.items.findIndex(({ unitPrice }) => unitPrice > 0);
+        const items = paidLine > 0
+          ? [cart.items[paidLine], ...cart.items.filter((_, index) => index !== paidLine)]
+          : cart.items;
+        return { ...cart, items, pendingId: crypto.randomUUID(), targetOrderId, batchSize: ORDER_BATCH_SIZE, skipKitchen };
       });
     },
     finishSubmission(tableId, pendingId, discardItems) {
       return update(tableId, (cart) => cart.pendingId !== pendingId ? cart
-        : discardItems ? { items: [] } : { ...cart, pendingId: null, targetOrderId: null });
+        : discardItems ? { items: [] } : { items: cart.items, pendingId: null });
     },
   };
 }

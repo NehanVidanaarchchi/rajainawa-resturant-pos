@@ -15,8 +15,10 @@ export async function saveServiceChargeSettings(restaurantId, enabled, percentag
   const admin = await requireAdmin();
   const rate = Number(percentage);
   if (admin.restaurantId !== restaurantId || typeof enabled !== "boolean" || percentage == null ||
-      String(percentage).trim() === "" || !Number.isFinite(rate) || rate < 0 || rate > 100) {
-    throw new Error("Enter a service charge percentage between 0 and 100.");
+      String(percentage).trim() === "" || !Number.isFinite(rate) || rate < 0 || rate > 100 ||
+      (enabled && Math.round(rate * 100) === 0)) {
+    throw new Error(enabled ? "Enter a service charge percentage between 0.01 and 100." :
+      "Enter a service charge percentage between 0 and 100.");
   }
   await setDoc(serviceChargeRef(restaurantId), { enabled, rateBps: Math.round(rate * 100), updatedAt: serverTimestamp() });
 }
@@ -26,5 +28,5 @@ export function calculateEligibleCents(items) {
 }
 
 export function calculateServiceCharge(eligibleCents, rateBps) {
-  return Math.floor((eligibleCents * rateBps + 5000) / 10000);
+  return Math.floor((eligibleCents * rateBps + 5000000) / 10000000) * 1000;
 }

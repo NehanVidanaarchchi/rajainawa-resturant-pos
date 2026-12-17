@@ -1,0 +1,77 @@
+:is(.ui-modal, .management-modal)[open] {
+  --dialog-inset: clamp(0.75rem, 2.5vw, 1.5rem);
+  box-sizing: border-box;
+  inline-size: calc(100% - 2 * var(--dialog-inset));
+  max-block-size: calc(100dvh - 2 * var(--dialog-inset));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: 0 1.25rem 4rem rgb(39 27 18 / 32%);
+}
+
+:is(.ui-modal, .management-modal)::backdrop {
+  background: rgb(31 23 17 / 64%);
+  backdrop-filter: blur(3px);
+}
+
+.management-modal { overscroll-behavior: contain; }
+.ui-modal-body { overscroll-behavior: contain; }
+
+:is(.ui-modal-header, .management-modal-header) :is(h2, p),
+.payment-delete-dialog :is(h2, p) {
+  overflow-wrap: anywhere;
+}
+
+:is(.ui-modal-header, .management-modal-header) p {
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+:is(.ui-modal-footer, .management-modal-footer) {
+  flex-wrap: wrap;
+  background: var(--surface-secondary);
+}
+
+:is(.ui-modal-footer, .management-modal-footer) > button,
+:is(.ui-modal, .management-modal) .modal-close {
+  min-block-size: 44px;
+}
+
+:is(.ui-modal, .management-modal) .modal-close { min-inline-size: 44px; }
+
+.management-danger {
+  padding: 0.625rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--danger);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.management-danger:hover:not(:disabled) { background: var(--danger-hover); }
+.management-danger:disabled { opacity: 0.65; cursor: not-allowed; }
+.payment-delete-dialog textarea { resize: vertical; }
+
+@media (max-width: 480px) {
+  :is(.ui-modal-header, .ui-modal-body, .ui-modal-footer,
+    .management-modal-header, .management-modal-body, .management-modal-footer,
+    .checkout-content, .receipt-modal-content) {
+    padding-inline: 1rem;
+  }
+
+  :is(.ui-modal-footer, .management-modal-footer) > button { flex: 1 1 8rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.ui-modal, .management-modal)[open] { animation: none; }
+}
+
+@media (max-height: 420px) {
+  .ui-modal[open] { overflow-y: auto; }
+  .ui-modal-body { flex-shrink: 0; overflow-y: visible; }
+}

@@ -1,0 +1,138 @@
+﻿:root {
+  /* BRAND */
+
+  --primary: #765239;
+  --primary-hover: #60412d;
+  --primary-active: #4c3223;
+  --primary-light: #e9ddcf;
+  --primary-soft: #f7f1e9;
+  --primary-text: #ffffff;
+
+  /* BACKGROUNDS */
+
+  --background: #f5f1eb;
+  --surface: #fffdfa;
+  --surface-secondary: #f4ede4;
+  --surface-hover: #e9ddcf;
+  --nav-surface: #392c23;
+  --nav-raised: #503e31;
+  --nav-border: #735d4a;
+  --nav-text: #f1f8f7;
+  --nav-muted: #bbcece;
+  --nav-accent: #f5d5ad;
+  --nav-focus: #b5f1df;
+
+  /* TEXT */
+
+  --text-primary: #392c23;
+  --text-secondary: #66574b;
+  --text-muted: #394a40;
+  --text-disabled: #526359;
+
+  /* BORDERS */
+
+  --border: #d6c7b7;
+  --border-strong: #64736a;
+  --border-focus: #174a8b;
+
+  /* STATUS */
+
+  --success: #14532d;
+  --success-light: #e5f4ea;
+
+  --warning: #613b00;
+  --warning-light: #fff3d6;
+
+  --danger: #861b1b;
+  --danger-hover: #7f1515;
+  --danger-light: #fdecec;
+
+  --info: #174a8b;
+  --info-light: #eaf2ff;
+
+  /* TYPOGRAPHY */
+
+  --font-family:
+    "Plus Jakarta Sans",
+    Arial,
+    sans-serif;
+
+  --font-xs: 0.875rem;
+  --font-sm: 0.9375rem;
+  --font-base: 1rem;
+  --font-md: 1.125rem;
+  --font-lg: 1.25rem;
+  --font-xl: 1.5rem;
+  --font-2xl: 2rem;
+
+  /* SPACING */
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* RADIUS */
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-full: 999px;
+
+  /* SHADOW */
+
+  --shadow-sm:
+    0 1px 3px rgb(17 42 45 / 6%);
+
+  --shadow-md:
+    0 5px 20px rgb(17 42 45 / 8%);
+
+  --shadow-lg:
+    0 18px 55px rgb(17 42 45 / 14%);
+
+  /* LAYOUT */
+
+  --sidebar-width: 250px;
+  --sidebar-collapsed-width: 80px;
+  --header-height: 76px;
+  --cart-width: 370px;
+
+  /* ANIMATION */
+
+  --transition-fast: 150ms ease;
+  --transition-normal: 200ms ease;
+
+  --focus-ring: #174a8b;
+  --focus-offset: 3px;
+  --touch-target: 44px;
+  --button-height: 50px;
+  --input-height: 50px;
+  --line-height: 1.6;
+  --font-3xl: 2.25rem;
+  color-scheme: light;
+}
+
+/* Compatibility tokens used by existing feature styles. */
+:root {
+  --accent: var(--primary);
+  --accent-hover: var(--primary-hover);
+  --accent-light: var(--primary-light);
+  --on-accent: var(--primary-text);
+  --surface-raised: var(--surface-secondary);
+  --surface-inset: var(--surface);
+  --surface-sage: var(--primary-light);
+  --surface-clay: #faeee7;
+  --surface-sand: #faf2e4;
+  --surface-success: var(--success-light);
+  --surface-warning: var(--warning-light);
+  --surface-danger: var(--danger-light);
+  --surface-info: var(--info-light);
+  --border-success: #b7dbc5;
+  --border-warning: #e2c98b;
+  --border-danger: #efc0c0;
+}

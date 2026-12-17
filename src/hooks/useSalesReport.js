@@ -1,3 +1,4 @@
+import { excludeVoidedPayments } from "../services/restaurantFinanceService";
 import { useMemo } from "react";
 import { buildSalesReport } from "../services/reportService";
 import { getBusinessDate, getBusinessStart, shiftBusinessDate } from "../utils/businessDate";
@@ -16,6 +17,7 @@ export default function useSalesReport(restaurantId, start, end, cashOnly = fals
     start: validRange ? startTime : undefined,
     end: validRange ? getBusinessStart(shiftBusinessDate(end, 2)).getTime() : undefined,
   });
+  const voids = useRestaurantCollection(scope, "paymentVoids");
   const expenses = useRestaurantCollection(scope, "expenses");
   const movements = useRestaurantCollection(detailScope, "stockMovements", {
     windowKey: `report:${start}:${end}`,
@@ -26,16 +28,16 @@ export default function useSalesReport(restaurantId, start, end, cashOnly = fals
   const products = useRestaurantCollection(detailScope, "products");
   const categories = useRestaurantCollection(detailScope, "categories");
   const report = useMemo(() => validRange ? buildSalesReport({
-    payments: payments.data,
+    payments: excludeVoidedPayments(payments.data, voids.data),
     expenses: expenses.data,
     movements: movements.data,
     orders: orders.data,
     products: products.data,
     categories: categories.data,
     start, end,
-  }) : null, [validRange, payments.data, expenses.data, movements.data, orders.data, products.data, categories.data, start, end]);
-  const sources = cashOnly ? { Payments: payments, Expenses: expenses }
-    : { Payments: payments, Expenses: expenses, Inventory: movements, Orders: orders, Products: products, Categories: categories };
+  }) : null, [validRange, payments.data, voids.data, expenses.data, movements.data, orders.data, products.data, categories.data, start, end]);
+  const sources = cashOnly ? { Payments: payments, Voids: voids, Expenses: expenses }
+    : { Payments: payments, Voids: voids, Expenses: expenses, Inventory: movements, Orders: orders, Products: products, Categories: categories };
   return {
     report, validRange,
     loading: validRange && Object.values(sources).some((source) => source.loading),

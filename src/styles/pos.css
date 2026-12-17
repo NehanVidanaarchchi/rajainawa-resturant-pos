@@ -1,4 +1,4 @@
-/* =================================
+﻿/* =================================
    POS WORKSPACE
 ================================= */
 
@@ -34,139 +34,6 @@
   font-weight: 600;
   text-align: end;
   overflow-wrap: anywhere;
-}
-
-.pos-workspace {
-  display: grid;
-  grid-template-columns:
-    minmax(0, 1fr) 360px;
-  align-items: start;
-  gap: 14px;
-}
-
-.pos-menu {
-  min-width: 0;
-}
-
-/* =================================
-   SEARCH
-================================= */
-
-.pos-search {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 16px;
-  background: var(--app-surface);
-  border: 1px solid var(--app-border);
-  border-radius: 14px;
-  color: var(--app-muted);
-}
-
-.pos-search input {
-  width: 100%;
-  padding: 15px 0;
-  background: transparent;
-  color: var(--app-text);
-  border: none;
-  outline: none;
-  font-size: 13px;
-}
-
-.pos-search:focus-within {
-  outline: 2px solid var(--app-accent);
-  outline-offset: 2px;
-}
-
-.pos-categories {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 20px 0;
-}
-
-.pos-categories button {
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  background: var(--app-surface);
-  color: var(--app-muted);
-  padding: 11px 17px;
-  font-size: 12px;
-  font-weight: 500;
-  transition: 0.2s ease;
-}
-
-.pos-categories button:hover {
-  border-color: var(--app-accent);
-}
-
-.pos-categories button.selected {
-  background: var(--surface-sage);
-  color: var(--app-accent);
-  border-color: var(--app-accent);
-}
-
-/* =================================
-   FOOD PRODUCTS
-================================= */
-
-.pos-product-grid {
-  display: grid;
-  grid-template-columns:
-    repeat(auto-fill, minmax(160px, 1fr));
-  gap: 15px;
-}
-
-.pos-food-card {
-  width: 100%;
-  background: var(--app-surface);
-  border: 1px solid var(--app-border);
-  border-radius: 17px;
-  color: var(--app-text);
-  text-align: left;
-  overflow: hidden;
-  padding: 0;
-  transition: 0.2s ease;
-}
-
-.pos-food-card:hover:not(:disabled) {
-  transform: translateY(-3px);
-  border-color: var(--app-accent);
-  box-shadow: 0 8px 22px #0003;
-}
-
-.pos-food-card:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.pos-food-image {
-  height: 145px;
-  background: var(--surface-inset);
-  display: grid;
-  place-items: center;
-  color: var(--app-muted);
-}
-
-.pos-food-image img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pos-food-content {
-  padding: 15px;
-}
-
-.pos-food-content h3 {
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
-.pos-food-content span {
-  color: var(--app-accent);
-  font-size: 12px;
 }
 
 /* =================================
@@ -256,12 +123,12 @@
 .pos-remove {
   border: none;
   background: transparent;
-  color: #e79c9c;
+  color: var(--danger);
   padding: 5px;
 }
 
 .pos-remove:hover {
-  color: #ffbaba;
+  color: var(--danger-hover);
 }
 
 /* =================================
@@ -309,7 +176,7 @@
 .pos-cart-summary {
   border-top: 1px solid var(--app-border);
   padding: 20px;
-  background: #1c261f;
+  background: var(--surface-secondary);
 }
 
 .pos-summary-row {
@@ -442,23 +309,7 @@
    RESPONSIVE
 ================================= */
 
-@media (max-width: 1250px) {
-  .pos-workspace {
-    grid-template-columns:
-      minmax(0, 1fr) 320px;
-    gap: 15px;
-  }
-
-  .pos-product-grid {
-    grid-template-columns:
-      repeat(auto-fill, minmax(140px, 1fr));
-  }
-}
-
 @media (max-width: 800px) {
-  .pos-workspace {
-    grid-template-columns: 1fr;
-  }
 
   .pos-cart {
     position: static;
@@ -470,34 +321,10 @@
 }
 
 @media (max-width: 600px) {
-  .pos-product-grid {
-    grid-template-columns:
-      repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
 
-  .pos-food-image {
-    height: 125px;
-  }
-
-  .pos-food-content {
-    padding: 12px;
-  }
-
-  .pos-food-content h3 {
-    font-size: 12px;
-  }
-
-  .pos-food-content span {
-    font-size: 11px;
-  }
 
   .pos-page .page-heading {
     flex-wrap: wrap;
-  }
-
-  .pos-categories button {
-    padding: 10px 12px;
   }
 
   .pos-modal-content {

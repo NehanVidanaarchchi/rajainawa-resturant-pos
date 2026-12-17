@@ -1,9 +1,11 @@
-import { useRef, useState } from "react";
-import { ArrowLeft, Search, ShoppingBag, UtensilsCrossed } from "lucide-react";
+﻿import { useRef, useState } from "react";
+import { ArrowLeft, ShoppingBag } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import toast from "react-hot-toast";
 import DiningTables from "../../components/common/DiningTables";
+import OpeningCash from "../../components/pos/OpeningCash";
+import POSWorkspace from "../../components/pos/POSWorkspace";
 import ProductModal from "../../components/pos/ProductModal";
 import OrderCart from "../../components/pos/OrderCart";
 import CheckoutModal from "../../components/pos/CheckoutModal";
@@ -18,25 +20,27 @@ import useActiveOrder from "../../hooks/useActiveOrder";
 import usePOSCart from "../../hooks/usePOSCart";
 import useRestaurantCollection from "../../hooks/useRestaurantCollection";
 import useTables from "../../hooks/useTables";
-import { appendDirectItems, submitDirectOrder } from "../../services/orderService";
+import usePricingMode from "../../hooks/usePricingMode";
+import { setEarlyLunch, variantPrice } from "../../services/pricingService";
+import { cancelOrder, ORDER_BATCH_SIZE, submitDirectOrderBatches } from "../../services/orderService";
 import { MAX_LINES } from "../../services/directOrderService";
 import { calculateCartTotal, formatCurrency, toCents } from "../../utils/currency";
+import { matchesProductSearch, normalizeProductSearch } from "../../utils/productSearch";
 import "../../styles/management.css";
 import "../../styles/pos.css";
 
-const supportedSizes = ["normal", "medium", "large"];
 const emptyDraft = { items: [] };
 
-function orderableProducts(products, categoryIds) {
+function orderableProducts(products, categoryIds, lunch) {
   return products.flatMap((product) => {
     if (product.available !== true || product.archived === true || product.active === false ||
         !categoryIds.has(product.categoryId)) return [];
 
     const variants = (product.variants ?? []).flatMap((variant) => {
       const id = variant.id ?? variant.name?.toLowerCase();
-      return supportedSizes.includes(id) && variant.enabled !== false &&
+      return typeof id === "string" && /^[a-z0-9_-]{1,60}$/.test(id) && variant.enabled !== false &&
         Number.isFinite(variant.price) && variant.price >= 0 && variant.price <= 1000000
-        ? [{ ...variant, id }]
+        ? [{ ...variant, id, price: variantPrice(variant, lunch) }]
         : [];
     });
 
@@ -51,7 +55,7 @@ export default function POS() {
   const takeaway = pathname.replace(/\/+$/, "") === "/pos/takeaway";
 
   return (
-    <POSWorkspace
+    <CashierPOS
       key={JSON.stringify([profile.restaurantId, user.uid, takeaway])}
       restaurantId={profile.restaurantId}
       userId={user.uid}
@@ -61,8 +65,10 @@ export default function POS() {
   );
 }
 
-function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
+function CashierPOS({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const online = useNetwork();
+  const pricing = usePricingMode(restaurantId);
+  const [changingMode, setChangingMode] = useState(false);
   const tableState = useTables(restaurantId);
   const products = useRestaurantCollection(restaurantId, "products");
   const categories = useRestaurantCollection(restaurantId, "categories");
@@ -78,8 +84,13 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const [adding, setAdding] = useState(false);
   const [checkout, setCheckout] = useState(null);
   const [billId, setBillId] = useState(null);
-  const [receiptId, setReceiptId] = useState(null);
+  const [serviceChargeOrderId, setServiceChargeOrderId] = useState(null);
+  const [cancellation, setCancellation] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
+  const [skipKitchen, setSkipKitchen] = useState(false);
   const inFlight = useRef(false);
 
   const selectedId = takeaway ? (takeawayEditor ? takeawayOrderId || "takeaway" : null) : tableId;
@@ -91,22 +102,23 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const activeOrder = orderState.order;
   const appendable = activeOrder?.requestFingerprint && activeOrder.paymentStatus === "unpaid" &&
     ["pending", "preparing", "ready", "served"].includes(activeOrder.status) &&
-    activeOrder.ticketCount < 50 && !orderState.fromCache && !orderState.error;
+    activeOrder.ticketCount < 200 && !orderState.fromCache && !orderState.error;
   const unavailable = activeOrderId ? !appendable : !takeaway && table?.status !== "available";
   const draft = drafts.carts[selectedId] ?? emptyDraft;
   const pending = Boolean(draft.pendingId);
   const targetOrderId = pending ? draft.targetOrderId || null : activeOrderId || null;
   const locked = pending || busy || drafts.draftsLoading || Boolean(drafts.storageError);
-  const overTicketLimit = draft.items.length > MAX_LINES;
+  const remainingTickets = 200 - (activeOrder?.ticketCount ?? 0);
+  const overTicketLimit = !pending && Math.ceil(draft.items.length / ORDER_BATCH_SIZE) > remainingTickets;
   const activeCategories = categories.data.filter(({ active, archived }) => active && !archived);
   const categoryIds = new Set(activeCategories.map(({ id }) => id));
-  const availableProducts = orderableProducts(products.data, categoryIds);
+  const availableProducts = orderableProducts(products.data, categoryIds, pricing.lunch);
   const selectedProduct = availableProducts.find(({ id }) => id === productId);
   const filter = categoryIds.has(categoryId) ? categoryId : "all";
-  const matching = availableProducts.filter((product) =>
-    product.name.toLowerCase().includes(search.trim().toLowerCase()) &&
-    (filter === "all" || filter === product.categoryId),
-  );
+  const searchQuery = normalizeProductSearch(search);
+  const matching = availableProducts.filter((product) => searchQuery
+    ? matchesProductSearch(product, searchQuery)
+    : filter === "all" || filter === product.categoryId);
   const menuError = products.error || categories.error;
   const cached = products.fromCache || categories.fromCache || (!takeaway && tableState.fromCache);
   const pricesByLine = new Map(availableProducts.flatMap((product) =>
@@ -127,6 +139,32 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
   const checkoutBlocked = busy || waitingForTable || drafts.draftsLoading || Boolean(drafts.storageError) ||
     (draft.pendingId || draft.items.length > 0);
 
+  function openCancellation(order) {
+    setCancelReason("");
+    setCancelError("");
+    setCancellation(order);
+  }
+
+  async function confirmCancellation(event) {
+    event.preventDefault();
+    if (!online || inFlight.current || !cancellation || !cancelReason.trim()) return;
+    inFlight.current = true;
+    setCancelling(true);
+    setCancelError("");
+    try {
+      await cancelOrder({ orderId: cancellation.id, reason: cancelReason, restaurantId, userId });
+      if (serviceChargeOrderId === cancellation.id) setServiceChargeOrderId(null);
+      if (activeOrderId === cancellation.id) back();
+      setCancellation(null);
+      toast.success("Order cancelled and recorded stock deductions reversed.");
+    } catch (error) {
+      setCancelError(error.message || "Could not cancel the order.");
+    } finally {
+      inFlight.current = false;
+      setCancelling(false);
+    }
+  }
+
   function back() {
     if (takeaway) {
       setTakeawayEditor(false);
@@ -135,6 +173,7 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     setCategoryId("all");
     setSearch("");
     setProductId(null);
+    setSkipKitchen(false);
   }
 
   function openTakeaway(orderId = "") {
@@ -160,19 +199,22 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
     let prepared;
     let confirmed = false;
     try {
-      prepared = await drafts.prepareSubmission(selectedId, draft.items, targetOrderId);
-      const input = { restaurantId, userId, items: prepared.items, requestId: prepared.pendingId };
-      const result = prepared.targetOrderId
-        ? await appendDirectItems({ ...input, orderId: prepared.targetOrderId })
-        : await submitDirectOrder({ ...input, tableId: takeaway ? "takeaway" : selectedId });
+      prepared = await drafts.prepareSubmission(selectedId, draft.items, targetOrderId, confirmation.skipKitchen);
+      const result = await submitDirectOrderBatches({
+        restaurantId, userId, items: prepared.items, requestId: prepared.pendingId,
+        orderId: prepared.targetOrderId, tableId: takeaway ? "takeaway" : selectedId,
+        batchSize: prepared.batchSize ?? MAX_LINES,
+        skipKitchen: prepared.skipKitchen,
+      });
       confirmed = true;
       await drafts.finishSubmission(selectedId, prepared.pendingId, true);
-      toast.success(prepared.targetOrderId ? `Ticket ${result.ticketNumber} sent to the kitchen.`
-        : `Order ${result.orderNumber} sent to the kitchen.`);
+      setSkipKitchen(false);
+      toast.success(prepared.skipKitchen ? `Items added to ${result.orderNumber} as served.`
+        : `Items for ${result.orderNumber} sent to the kitchen.`);
       if (!prepared.targetOrderId) back();
     } catch (error) {
       const declined = error.name !== "FirebaseError" || ["permission-denied", "invalid-argument", "failed-precondition"].includes(error.code);
-      if (!confirmed && prepared && declined) {
+      if (!confirmed && prepared && declined && !error.partialSubmission) {
         await drafts.finishSubmission(selectedId, prepared.pendingId, false).catch(() => {});
       }
       toast.error(confirmed ? "The order was sent. Retry the same draft to clear its local copy."
@@ -186,17 +228,14 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
 
   return (
     <section className="pos-page">
-      <div className="page-heading">
+      {!selectedId && <OpeningCash restaurantId={restaurantId} isOnline={online} />}
+      {!selectedId && <div className="page-heading">
         <div>
-          <h1>{selectedId ? activeOrder?.orderNumber || tableName : takeaway ? "Takeaway orders" : "Point of Sale"}</h1>
-          <p>{selectedId ? "Review this order or choose food and portions." : takeaway
+          <h1>{takeaway ? "Takeaway orders" : "Point of Sale"}</h1>
+          <p>{takeaway
             ? "Open a bill, record payment, or reprint a receipt." : "Select a dining table or start a takeaway order."}</p>
         </div>
-        {selectedId ? (
-          <button className="management-secondary" type="button" onClick={back} disabled={busy}>
-            <ArrowLeft size={18} /> {takeaway ? "Back to takeaway orders" : "Back to tables"}
-          </button>
-        ) : takeaway ? (
+        {takeaway ? (
           <div className="takeaway-card-actions">
             <button type="button" className="management-secondary" onClick={onLeaveTakeaway}><ArrowLeft size={18} /> Dining tables</button>
             <button type="button" className="management-primary" onClick={() => openTakeaway()}>
@@ -206,85 +245,94 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
         ) : (
           <Link className="management-primary" to="/pos/takeaway"><ShoppingBag size={18} /> Takeaway</Link>
         )}
-      </div>
+      </div>}
 
       {drafts.storageError && <p className="management-error" role="alert">{drafts.storageError}</p>}
       {!online && <p className="management-notice">Offline. Connect to the internet to send orders.</p>}
 
       {!selectedId ? takeaway ? (
         <TakeawayOrders state={takeawayOrders} online={online} drafts={drafts.carts}
-          onOpen={openTakeaway} onPay={setCheckout} onPrint={setBillId} onReprint={setReceiptId} />
+          onOpen={openTakeaway} onPay={setCheckout} onPrint={setBillId} onCancel={openCancellation} />
       ) : (
         <DiningTables tableState={tableState} onSelect={setTableId} drafts={drafts.carts} />
       ) : (
-        <>
-          {!takeaway && !table && !tableState.loading && (
-            <p className="management-error" role="alert">This table is no longer enabled. Select another table to continue.</p>
-          )}
+        <POSWorkspace key={selectedId} tableName={tableName} takeaway={takeaway}
+          activeOrder={activeOrder} online={online} busy={busy} onBack={back}
+          products={matching} categories={activeCategories} selectedCategory={searchQuery ? "all" : filter}
+          onCategoryChange={(id) => { setCategoryId(id); setSearch(""); }}
+          search={search} onSearchChange={setSearch}
+          menuLoading={products.loading || categories.loading} menuDisabled={unavailable || locked}
+          onProductSelect={setProductId} items={draft.items}
+          notices={
+            <>
+                <div className="management-toolbar">
+                  <strong role="status">{pricing.lunch ? "Lunch pricing" : "Morning pricing"}</strong>
+                  {pricing.beforeLunch && (
+                    <label className="management-check">
+                      <input type="checkbox" checked={pricing.earlyLunch}
+                        disabled={!online || changingMode || pricing.loading || Boolean(pricing.error) || busy}
+                        onChange={async (event) => {
+                          setChangingMode(true);
+                          try {
+                            await setEarlyLunch(pricing.ref, event.target.checked);
+                          } catch (error) {
+                            toast.error(error.message);
+                          } finally {
+                            setChangingMode(false);
+                          }
+                        }} />
+                      Use lunch prices early
+                    </label>
+                  )}
+                  {pricing.error && <small role="status">Shared pricing setting is unavailable.</small>}
+                </div>
+                {!takeaway && !table && !tableState.loading && (
+                  <p className="management-error" role="alert">This table is no longer enabled. Select another table to continue.</p>
+                )}
+                {waitingForTable && <p className="management-notice" role="status">Waiting for the server to confirm table availability.</p>}
+                {pending && <p className="management-notice" role="status">Check or retry the previous submission before changing this draft.</p>}
+                {cached && online && <p className="management-notice">Showing cached information. Availability and prices are checked when you send the order.</p>}
+                {menuError && <p className="management-error" role="alert">{menuError}</p>}
+                {overTicketLimit && <p className="management-notice">This bill has room for {remainingTickets} more selections.</p>}
+                {needsReview && !menuError && (
+                  <p className="management-notice">
+                    A draft item is unavailable or its price has changed. Review your draft before sending it.
+                    {draft.items.every(({ key }) => pricesByLine.has(key)) && (
+                      <button type="button" className="management-secondary" disabled={locked}
+                        onClick={() => saveDraft(() => drafts.setItems(selectedId, (items) => items.map((item) => ({
+                          ...item, unitPrice: pricesByLine.get(item.key) ?? item.unitPrice,
+                        }))))}>
+                        Refresh draft prices
+                      </button>
+                    )}
+                  </p>
+                )}
+            </>
+          }
+        >
           {activeOrderId && (
             <ActiveOrderDetails key={activeOrderId} orderState={orderState} isOnline={online}
               onCheckout={(order) => { if (!checkoutBlocked) setCheckout(order); }}
               onPrintBill={setBillId}
+              onCancelOrder={openCancellation}
               checkoutBlocked={checkoutBlocked} />
           )}
-          {waitingForTable && <p className="management-notice" role="status">Waiting for the server to confirm table availability.</p>}
-          {pending && <p className="management-notice" role="status">Check or retry the previous submission before changing this draft.</p>}
-          {cached && online && <p className="management-notice">Showing cached information. Availability and prices are checked when you send the order.</p>}
-          {menuError && <p className="management-error" role="alert">{menuError}</p>}
-          {overTicketLimit && <p className="management-notice">Each ticket can contain up to {MAX_LINES} different food selections.</p>}
-          {needsReview && !menuError && (
-            <p className="management-notice">
-              A draft item is unavailable or its price has changed. Remove the affected item and add it again if it is available.
-            </p>
-          )}
-          {activeOrder?.paymentStatus !== "paid" && <div className="pos-workspace">
-            <div className="pos-menu">
-              <label className="pos-search">
-                <Search size={20} />
-                <input aria-label="Search food menu" placeholder="Search food menu…" value={search}
-                  onChange={(event) => setSearch(event.target.value)} />
-              </label>
-              <div className="pos-categories" role="group" aria-label="Filter by category">
-                {[{ id: "all", name: "All items" }, ...activeCategories].map((category) => (
-                  <button key={category.id} type="button" className={filter === category.id ? "selected" : ""}
-                    aria-pressed={filter === category.id} onClick={() => setCategoryId(category.id)}>
-                    {category.name}
-                  </button>
-                ))}
-              </div>
-              {products.loading || categories.loading ? (
-                <p className="module-empty" role="status">Loading food menu…</p>
-              ) : matching.length === 0 ? (
-                <p className="module-empty">No available products match this view.</p>
-              ) : (
-                <div className="pos-product-grid">
-                  {matching.map((product) => (
-                    <button type="button" className="pos-food-card" key={product.id}
-                      disabled={unavailable || locked} onClick={() => setProductId(product.id)}>
-                      <div className="pos-food-image">
-                        {product.imageUrl ? <img src={product.imageUrl} alt="" loading="lazy" /> : <UtensilsCrossed size={32} />}
-                      </div>
-                      <div className="pos-food-content">
-                        <h3>{product.name}</h3>
-                        <span>From {formatCurrency(Math.min(...product.variants.map(({ price }) => price)))}</span>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+          {activeOrder?.paymentStatus !== "paid" && (
             <OrderCart
               key={selectedId}
               items={draft.items}
               tableName={tableName}
               heading={targetOrderId ? "Additional items" : "Current order"}
               additional={Boolean(targetOrderId)}
+              existingTotal={activeOrder?.total}
               occupied={unavailable && !pending}
               isOnline={online}
               canSubmit={canSubmit}
               locked={locked}
               pending={pending}
               submitting={busy}
+              skipKitchen={pending ? draft.skipKitchen === true : skipKitchen}
+              onSkipKitchen={setSkipKitchen}
               onQuantity={(key, delta) => saveDraft(() => drafts.setItems(selectedId, (items) =>
                 items.map((item) => item.key === key
                   ? { ...item, quantity: Math.min(99, item.quantity + delta) }
@@ -294,12 +342,13 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
               onClear={() => saveDraft(() => drafts.setItems(selectedId, () => []))}
               onSubmit={() => {
                 if (canSubmit && !inFlight.current) {
-                  setConfirmation({ tableId: selectedId, pendingId: draft.pendingId, targetOrderId, items: JSON.stringify(draft.items) });
+                  setConfirmation({ tableId: selectedId, pendingId: draft.pendingId, targetOrderId,
+                    items: JSON.stringify(draft.items), skipKitchen: pending ? draft.skipKitchen === true : skipKitchen });
                 }
               }}
             />
-          </div>}
-        </>
+          )}
+        </POSWorkspace>
       )}
       {selectedId && selectedProduct && !unavailable && !locked && (
         <ProductModal key={selectedProduct.id} product={selectedProduct} busy={adding}
@@ -316,12 +365,13 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
         />
       )}
       {confirmation && (
-        <ManagementDialog label={retryConfirmation ? "Retry order" : "Send to kitchen"} busy={busy} onClose={() => setConfirmation(null)}>
+        <ManagementDialog label={retryConfirmation ? "Retry order" : confirmation.skipKitchen ? "Save as served" : "Send to kitchen"} busy={busy} onClose={() => setConfirmation(null)}>
           <header className="management-modal-header">
-            <h2>{retryConfirmation ? "Retry order" : "Send to kitchen"}</h2>
+            <h2>{retryConfirmation ? "Retry order" : confirmation.skipKitchen ? "Save as served" : "Send to kitchen"}</h2>
           </header>
           <div className="management-modal-body">
             <p>{retryConfirmation ? "Check or retry this ticket using its original request ID?"
+              : confirmation.skipKitchen ? "Add these items to the bill as already served?"
               : confirmation.targetOrderId ? `Add these items to ${activeOrder?.orderNumber || "the current bill"} and send a new kitchen ticket?`
                 : "Send this order to the kitchen?"}</p>
             {draftMatchesConfirmation && (
@@ -342,20 +392,47 @@ function POSWorkspace({ restaurantId, userId, takeaway, onLeaveTakeaway }) {
             </button>
             <button type="button" className="management-primary" disabled={busy || !canSubmit || !draftMatchesConfirmation}
               onClick={sendOrder}>
-              {busy ? "Sending…" : retryConfirmation ? "Check or retry" : "Send order"}
+              {busy ? "Saving…" : retryConfirmation ? "Check or retry" : confirmation.skipKitchen ? "Save items" : "Send order"}
             </button>
           </footer>
         </ManagementDialog>
       )}
+      {cancellation && (
+        <ManagementDialog label="Cancel unpaid order" busy={cancelling} onClose={() => setCancellation(null)}>
+          <form onSubmit={confirmCancellation}>
+            <header className="management-modal-header">
+              <h2>Cancel {cancellation.orderNumber || "unpaid order"}?</h2>
+            </header>
+            <div className="management-modal-body">
+              <p>This cancels the kitchen tickets, releases the table if assigned, and returns recorded deductions to stock.</p>
+              <label className="management-field">
+                <span>Cancellation reason</span>
+                <textarea required maxLength={500} value={cancelReason} disabled={cancelling}
+                  onChange={(event) => setCancelReason(event.target.value)} />
+              </label>
+              {cancelError && <p className="management-error" role="alert">{cancelError}</p>}
+            </div>
+            <footer className="management-modal-footer">
+              <button type="button" className="management-secondary" autoFocus disabled={cancelling}
+                onClick={() => setCancellation(null)}>Keep order</button>
+              <button type="submit" className="management-danger" disabled={!online || cancelling || !cancelReason.trim()}>
+                {cancelling ? "Cancelling…" : "Cancel order and restore stock"}
+              </button>
+            </footer>
+          </form>
+        </ManagementDialog>
+      )}
       {checkout && (
-        <CheckoutModal order={checkout} isOnline={online && !checkoutBlocked} onClose={() => setCheckout(null)}
+        <CheckoutModal order={checkout} initialServiceCharge={checkout.id === serviceChargeOrderId}
+          onServiceChargeChange={(selected) => setServiceChargeOrderId(selected ? checkout.id : null)}
+          isOnline={online && !checkoutBlocked} onClose={() => setCheckout(null)}
           onSuccess={back} />
       )}
       {billId && (
-        <ReceiptModal restaurantId={restaurantId} orderId={billId} onClose={() => setBillId(null)} />
-      )}
-      {receiptId && (
-        <ReceiptModal restaurantId={restaurantId} paymentId={receiptId} onClose={() => setReceiptId(null)} />
+        <ReceiptModal restaurantId={restaurantId} orderId={billId}
+          applyServiceCharge={billId === serviceChargeOrderId}
+          onServiceChargeChange={(selected) => setServiceChargeOrderId(selected ? billId : null)}
+          onClose={() => setBillId(null)} />
       )}
     </section>
   );

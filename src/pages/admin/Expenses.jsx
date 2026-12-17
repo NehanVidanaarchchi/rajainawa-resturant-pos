@@ -11,6 +11,7 @@ import toast from "react-hot-toast";
 
 import { useAuth } from "../../context/useAuth";
 import { db } from "../../config/firebase";
+import { doc, getDocFromServer } from "firebase/firestore";
 
 import useNetwork from "../../hooks/useNetwork";
 
@@ -95,16 +96,43 @@ function ExpenseLedger({ profile, userId, storageKey }) {
   );
 
   const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editablePending, setEditablePending] = useState(false);
   const [search, setSearch] = useState("");
   const busy = useRef(false);
 
   function change(key, value) {
-    if (pending || saving) return;
+    if ((pending && !editablePending) || saving) return;
 
     setForm((old) => ({
       ...old,
       [key]: value,
     }));
+  }
+
+  async function checkPending() {
+    if (!pending || !isOnline || busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    try {
+      const saved = await getDocFromServer(doc(db, "restaurants", profile.restaurantId, "expenses", pending.requestId));
+      if (saved.exists()) {
+        const current = JSON.parse(localStorage.getItem(storageKey) || "null");
+        if (current?.requestId === pending.requestId) localStorage.removeItem(storageKey);
+        setPending(null);
+        setEditablePending(false);
+        setOpen(false);
+        toast.success("This expense is already recorded.");
+      } else {
+        setEditablePending(true);
+        toast("No saved expense was found. Review and save using the same request ID.");
+      }
+    } catch (error) {
+      toast.error(error.message || "Unable to verify this expense.");
+    } finally {
+      busy.current = false;
+      setSaving(false);
+    }
   }
 
   async function handleSave(event) {
@@ -125,31 +153,36 @@ function ExpenseLedger({ profile, userId, storageKey }) {
     busy.current = true;
     try {
       setSaving(true);
+      if (editingId) {
+        await createExpense({ ...form, expectedRestaurantId: profile.restaurantId, expectedUserId: userId }, editingId);
+        setEditingId(null);
+        setOpen(false);
+        toast.success("Expense updated.");
+        return;
+      }
       const existing = JSON.parse(localStorage.getItem(storageKey) || "null");
-      const payload = existing ?? pending ?? {
+      const payload = {
         ...form,
         amount: Number(form.amount),
         expectedRestaurantId: profile.restaurantId,
         expectedUserId: userId,
-        requestId: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+        requestId: existing?.requestId ?? pending?.requestId ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
           byte.toString(16).padStart(2, "0"),
         ).join(""),
       };
       if (existing && existing.requestId !== pending?.requestId) {
         setForm(existing);
         setPending(existing);
+        setEditablePending(false);
         toast.error("An expense is already saved in another tab. Review it before retrying.");
         return;
       }
 
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify(payload)
-      );
-
-      setPending(payload);
-
-      await createExpense(payload);
+      const submission = editablePending ? payload : existing ?? pending ?? payload;
+      localStorage.setItem(storageKey, JSON.stringify(submission));
+      setPending(submission);
+      setEditablePending(false);
+      await createExpense(submission);
 
       localStorage.removeItem(storageKey);
 
@@ -160,18 +193,9 @@ function ExpenseLedger({ profile, userId, storageKey }) {
       toast.success("Expense recorded.");
 
     } catch (error) {
-      const rejected = [
-        "functions/invalid-argument",
-        "functions/permission-denied",
-        "functions/failed-precondition",
-        "functions/unauthenticated",
-      ].includes(error.code);
-
-      if (rejected && !pending) {
-        try {
-          localStorage.removeItem(storageKey);
-          setPending(null);
-        } catch { /* Keep the saved request available for recovery. */ }
+      const code = error.code?.replace(/^functions\//, "");
+      if (!editingId && ["invalid-argument", "permission-denied", "failed-precondition", "unauthenticated"].includes(code)) {
+        setEditablePending(true);
       }
 
       toast.error(
@@ -241,6 +265,7 @@ function ExpenseLedger({ profile, userId, storageKey }) {
           className="management-primary"
           disabled={!isOnline}
           onClick={() => {
+            setEditingId(null);
             setForm(pending || emptyForm());
             setOpen(true);
           }}
@@ -320,6 +345,7 @@ function ExpenseLedger({ profile, userId, storageKey }) {
                   <th>Method</th>
                   <th>Amount</th>
                   <th>Staff</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
 
@@ -335,12 +361,24 @@ function ExpenseLedger({ profile, userId, storageKey }) {
                       {formatCurrency(item.amount)}
                     </td>
                     <td>{item.staffName}</td>
+                    <td>
+                      <button type="button" className="management-secondary"
+                        disabled={!isOnline || fromCache || Boolean(pending)}
+                        aria-label={`Edit expense: ${item.title}`}
+                        onClick={() => {
+                          setEditingId(item.id);
+                          setForm({ ...emptyForm(), ...item });
+                          setOpen(true);
+                        }}>
+                        Edit
+                      </button>
+                    </td>
                   </tr>
                 ))}
 
                 {!filtered.length && (
                   <tr>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       No expenses recorded.
                     </td>
                   </tr>
@@ -356,11 +394,11 @@ function ExpenseLedger({ profile, userId, storageKey }) {
       </article>
 
       {open && (
-        <ManagementDialog label="Record expense" busy={saving} onClose={() => setOpen(false)}>
+        <ManagementDialog label={editingId ? "Edit expense" : "Record expense"} busy={saving} onClose={() => setOpen(false)}>
 
             <div className="management-modal-header">
 
-              <h2>Record expense</h2>
+              <h2>{editingId ? "Edit expense" : "Record expense"}</h2>
 
               <button
                 className="modal-close"
@@ -377,16 +415,17 @@ function ExpenseLedger({ profile, userId, storageKey }) {
               onSubmit={handleSave}
             >
 
-              {pending && (
+              {pending && !editablePending && (
                 <div className="management-notice">
-                  Saved submission. Retry without
-                  changing the expense details.
+                  Check whether this expense was recorded before changing its details.
+                  <button type="button" className="management-secondary" disabled={saving || !isOnline}
+                    onClick={checkPending}>Check saved status</button>
                 </div>
               )}
 
               <fieldset
                 className="report-fieldset"
-                disabled={saving || Boolean(pending)}
+                disabled={saving || Boolean(pending && !editablePending)}
               >
 
                 <label className="management-field">
@@ -484,8 +523,8 @@ function ExpenseLedger({ profile, userId, storageKey }) {
               >
                 {saving
                   ? "Saving..."
-                  : pending
-                  ? "Retry same expense"
+                  : pending && !editablePending
+                  ? "Retry submission"
                   : "Save expense"}
               </button>
 

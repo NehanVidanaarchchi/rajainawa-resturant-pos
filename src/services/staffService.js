@@ -5,6 +5,7 @@ import {
 
 import {
   initializeAuth,
+  connectAuthEmulator,
   inMemoryPersistence,
   createUserWithEmailAndPassword,
   signOut,
@@ -25,6 +26,7 @@ import {
 import {
   db,
   firebaseConfig,
+  useEmulators,
 } from "../config/firebase";
 
 import {
@@ -304,6 +306,7 @@ export async function createStaff(data) {
           inMemoryPersistence,
       }
     );
+    if (useEmulators) connectAuthEmulator(secondaryAuth, "http://127.0.0.1:9099");
 
     const credential =
       await createUserWithEmailAndPassword(

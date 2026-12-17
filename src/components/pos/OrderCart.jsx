@@ -20,6 +20,7 @@ export default function OrderCart({
   tableName,
   heading,
   additional,
+  existingTotal,
   occupied,
   isOnline,
   canSubmit,
@@ -30,9 +31,13 @@ export default function OrderCart({
   onRemove,
   onClear,
   onSubmit,
+  skipKitchen,
+  onSkipKitchen,
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
   const total = calculateCartTotal(items);
+  const showCombined = additional && items.length > 0 && !occupied && !pending && !submitting &&
+    Number.isFinite(existingTotal);
 
   return (
     <aside className="pos-cart">
@@ -88,7 +93,7 @@ export default function OrderCart({
                   type="button"
                   className="pos-remove"
                   disabled={locked}
-                  aria-label="Remove item"
+                  aria-label={`Remove ${item.productName}, ${item.variantName}`}
                   onClick={() => onRemove(item.key)}
                 >
                   <Trash2 size={17} />
@@ -101,12 +106,12 @@ export default function OrderCart({
                   <button
                     type="button"
                     disabled={locked}
-                    aria-label="Decrease quantity"
+                    aria-label={`Decrease quantity of ${item.productName}, ${item.variantName}`}
                     onClick={() =>
                       onQuantity(item.key, -1)
                     }
                   >
-                    <Minus size={15} />
+                    <Minus size={20} aria-hidden="true" />
                   </button>
 
                   <span>{item.quantity}</span>
@@ -117,12 +122,12 @@ export default function OrderCart({
                       locked ||
                       item.quantity >= 99
                     }
-                    aria-label="Increase quantity"
+                    aria-label={`Increase quantity of ${item.productName}, ${item.variantName}`}
                     onClick={() =>
                       onQuantity(item.key, 1)
                     }
                   >
-                    <Plus size={15} />
+                    <Plus size={20} aria-hidden="true" />
                   </button>
                 </div>
 
@@ -164,11 +169,18 @@ export default function OrderCart({
           </strong>
         </div>
 
+        {showCombined && (
+          <div className="pos-summary-row">
+            <span>Existing bill</span>
+            <strong>{formatCurrency(existingTotal)}</strong>
+          </div>
+        )}
+
         <div className="pos-total-row">
-          <span>Total</span>
+          <span>{showCombined ? "Combined total" : additional ? "New items total" : "Total"}</span>
 
           <strong>
-            {formatCurrency(total)}
+            {formatCurrency(showCombined ? (toCents(existingTotal) + toCents(total)) / 100 : total)}
           </strong>
         </div>
 
@@ -178,6 +190,11 @@ export default function OrderCart({
           </p>
         )}
 
+        <label className="management-check">
+          <input type="checkbox" checked={skipKitchen} disabled={locked}
+            onChange={(event) => onSkipKitchen(event.target.checked)} />
+          Do not send to kitchen
+        </label>
         <button
           type="button"
           className="management-primary pos-full-button"
@@ -200,7 +217,7 @@ export default function OrderCart({
           {submitting
             ? "Submitting order..."
             : !isOnline ? "Internet connection required" : pending ? "Check or retry order"
-              : additional ? "Add to bill" : "Place order"}
+              : skipKitchen ? "Save as served" : additional ? "Add to bill" : "Place order"}
         </button>
 
         <button

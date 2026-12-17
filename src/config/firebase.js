@@ -1,11 +1,12 @@
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 
-import { getAuth } from "firebase/auth";
+import { connectAuthEmulator, getAuth } from "firebase/auth";
 import { getFunctions } from "firebase/functions";
 
 import {
   initializeFirestore,
+  connectFirestoreEmulator,
   persistentLocalCache,
   persistentMultipleTabManager,
   setLogLevel,
@@ -16,6 +17,8 @@ export const firestoreDebug = typeof window !== "undefined" &&
 
 if (firestoreDebug) setLogLevel("debug");
 
+export const useEmulators = import.meta.env.DEV && import.meta.env.VITE_USE_EMULATORS === "true";
+
 export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -24,6 +27,11 @@ export const firebaseConfig = {
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+  ...(useEmulators && {
+    projectId: "demo-rajainawa",
+    apiKey: "demo-api-key",
+    authDomain: "demo-rajainawa.firebaseapp.com",
+  }),
 };
 
 const existingApp = getApps().length > 0;
@@ -49,5 +57,10 @@ export const db = initializeFirestore(app, {
     tabManager: persistentMultipleTabManager(),
   }),
 });
+
+if (useEmulators) {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099");
+  connectFirestoreEmulator(db, "127.0.0.1", 8080);
+}
 
 export default app;

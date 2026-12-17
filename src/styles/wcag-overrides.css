@@ -1,0 +1,71 @@
+﻿/* Apply shared accessibility targets after the feature styles. */
+:is(.management-primary, .management-secondary, .login-eye, .modal-close,
+    .takeaway-filters button, .payment-method, .ui-modal-footer button) {
+  min-block-size: var(--touch-target);
+}
+
+:is(.login-eye, .modal-close) {
+  min-inline-size: var(--touch-target);
+}
+
+:is(.management-field, .login-input) :is(input:not([type="checkbox"]):not([type="radio"]), select) {
+  min-block-size: var(--input-height);
+  font-size: var(--font-base);
+}
+
+.management-field :is(input:not([type="checkbox"]), select, textarea) {
+  border-color: var(--border-strong);
+}
+
+.management-field :is(input, select, textarea):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+:is(.ui-modal-footer, .management-modal-footer, .takeaway-card-actions) > button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .management-modal-footer { flex-wrap: wrap; }
+  .management-modal-footer > button { flex: 1 1 9rem; }
+}
+
+@media (forced-colors: active) {
+  :is(.payment-method, .takeaway-filters button)[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+}
+
+@media screen {
+  :is(.ui-button, .management-primary, .management-secondary, .management-danger) {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: var(--touch-target);
+    font-size: var(--font-sm);
+    line-height: 1.35;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    touch-action: manipulation;
+  }
+
+  :is(.ui-button, .management-primary, .management-secondary, .management-danger) > svg {
+    flex: none;
+  }
+
+  .management-secondary { border-color: var(--border-strong); }
+  :is(.management-actions, .pos-quantity) > button {
+    min-inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+    touch-action: manipulation;
+  }
+
+  .pos-quantity button:focus-visible { outline-offset: -3px; }
+
+  :is(.ui-button, .management-primary, .management-secondary, .management-danger):disabled {
+    opacity: 0.65;
+  }
+}

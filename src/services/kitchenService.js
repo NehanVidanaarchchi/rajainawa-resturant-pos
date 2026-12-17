@@ -17,7 +17,8 @@ const updateKitchenStatusFunction =
 
 export async function updateKitchenStatus(
   orderId,
-  status
+  status,
+  fromKitchen = false
 ) {
   const transitions = { preparing: "pending", ready: "preparing", served: "ready" };
   if (!orderId || !Object.hasOwn(transitions, status)) {
@@ -26,7 +27,7 @@ export async function updateKitchenStatus(
     );
   }
 
-  const operator = await (status === "served" ? requireCashier() : requireKitchen());
+  const operator = await (status === "served" && !fromKitchen ? requireCashier() : requireKitchen());
   const restaurant = doc(db, "restaurants", operator.restaurantId);
   const ticketRef = doc(restaurant, "kitchenTickets", orderId);
   const result = await runTransaction(db, async (transaction) => {
@@ -35,7 +36,8 @@ export async function updateKitchenStatus(
     // Direct orders store the catalog variant index on each ticket line.
     if (!Number.isInteger(ticket.items?.[0]?.variantIndex)) return null;
     if (ticket.status === status) return { success: true, ticketId: orderId, status };
-    if (ticket.status !== transitions[status]) throw new Error("The ticket has already moved to another status.");
+    const canComplete = fromKitchen && status === "served" && ["pending", "preparing", "ready"].includes(ticket.status);
+    if (!canComplete && ticket.status !== transitions[status]) throw new Error("The ticket has already moved to another status.");
     const orderRef = doc(restaurant, "orders", ticket.orderId);
     const order = (await transaction.get(orderRef)).data();
     if (order?.paymentStatus !== "unpaid" && !(order?.orderType === "takeaway" && order.paymentStatus === "paid")) {
@@ -53,6 +55,7 @@ export async function updateKitchenStatus(
     }[status];
     transaction.update(ticketRef, {
       status, updatedAt: serverTimestamp(), updatedBy: operator.uid, ...event,
+      ...(canComplete && !ticket.readyAt && { readyAt: serverTimestamp() }),
     });
     const aggregate = aggregateTicketStatus(counts);
     transaction.update(orderRef, {

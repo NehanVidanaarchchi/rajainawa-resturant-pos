@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 
 import {
   Wallet,
@@ -254,16 +254,9 @@ export default function Dashboard() {
 
         <div>
 
-          <span className="page-eyebrow">
-            BUSINESS OVERVIEW
-          </span>
-
           <h1>Dashboard</h1>
 
-          <p>
-            Welcome back, {profile?.name}.
-            Monitor your restaurant performance.
-          </p>
+          <p>Sales, table activity, and payments.</p>
 
         </div>
 
@@ -453,14 +446,14 @@ export default function Dashboard() {
               >
 
                 <CartesianGrid
-                  stroke="#354339"
+                  stroke="var(--border)"
                   strokeDasharray="4 4"
                   vertical={false}
                 />
 
                 <XAxis
                   dataKey="label"
-                  stroke="#9caca0"
+                  stroke="var(--text-secondary)"
                   tickLine={false}
                   axisLine={false}
                   fontSize={11}
@@ -468,7 +461,7 @@ export default function Dashboard() {
                 />
 
                 <YAxis
-                  stroke="#9caca0"
+                  stroke="var(--text-secondary)"
                   tickLine={false}
                   axisLine={false}
                   fontSize={11}
@@ -482,14 +475,14 @@ export default function Dashboard() {
 
                 <Tooltip
                   cursor={{
-                    fill: "#35433955",
+                    fill: "var(--surface-hover)",
                   }}
 
                   contentStyle={{
-                    background: "#19211b",
-                    border: "1px solid #354339",
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
                     borderRadius: 9,
-                    color: "#f0f5ef",
+                    color: "var(--text-primary)",
                   }}
 
                   formatter={(value) => [
@@ -510,8 +503,8 @@ export default function Dashboard() {
 
                       fill={
                         index === chartData.length - 1
-                          ? "#a8d9b7"
-                          : "#587662"
+                          ? "var(--primary)"
+                          : "#548278"
                       }
                     />
                   ))}
@@ -524,6 +517,23 @@ export default function Dashboard() {
           )}
 
         </div>
+
+        {!unavailable && chartData.length > 0 && (
+          <details className="business-chart-data">
+            <summary>View revenue data</summary>
+            <table className="business-transactions">
+              <caption>Revenue for the selected period</caption>
+              <thead>
+                <tr><th scope="col">Date</th><th scope="col">Revenue</th></tr>
+              </thead>
+              <tbody>
+                {chartData.map(({ date, revenue }) => (
+                  <tr key={date}><th scope="row">{date}</th><td>{formatCurrency(revenue)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
 
       </article>
 
@@ -550,7 +560,7 @@ export default function Dashboard() {
                   cy="70"
                   r="57"
                   fill="none"
-                  stroke="#354339"
+                  stroke="var(--border)"
                   strokeWidth="13"
                 />
 
@@ -560,7 +570,7 @@ export default function Dashboard() {
                     cy="70"
                     r="57"
                     fill="none"
-                    stroke="#a8d9b7"
+                    stroke="var(--primary)"
                     strokeWidth="13"
                     strokeLinecap="round"
 
@@ -678,8 +688,8 @@ export default function Dashboard() {
 
                       <Tooltip
                         contentStyle={{
-                          background: "#19211b",
-                          border: "1px solid #354339",
+                          background: "var(--surface)",
+                          border: "1px solid var(--border)",
                           borderRadius: 8,
                         }}
 

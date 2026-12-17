@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import useConfirm from "../../hooks/useConfirm";
+import { useEffect, useRef, useState } from "react";
 
 import {
   Wallet,
@@ -7,6 +8,7 @@ import {
 } from "lucide-react";
 
 import toast from "react-hot-toast";
+import { loadOpeningBalance } from "../../services/restaurantFinanceService";
 
 import { useAuth } from "../../context/useAuth";
 
@@ -38,6 +40,7 @@ import "../../styles/management.css";
 import "../../styles/reports.css";
 
 export default function CashClosing() {
+  const confirm = useConfirm();
   const { profile, user } = useAuth();
   const isOnline = useNetwork();
   const queue = useSyncQueue({ restaurantWide: true });
@@ -48,6 +51,21 @@ export default function CashClosing() {
 
   const [openingCash, setOpeningCash] =
     useState("");
+
+  const [openingRecord, setOpeningRecord] = useState(null);
+  const openingVerified = openingRecord?.day === date;
+  const openingSaved = openingVerified && Boolean(openingRecord.data);
+
+  useEffect(() => {
+    if (!date || !isOnline) return;
+    let current = true;
+    loadOpeningBalance(profile.restaurantId, date).then((data) => {
+      if (!current) return;
+      setOpeningRecord({ day: date, data });
+      if (data) setOpeningCash(String(data.amountCents / 100));
+    }).catch((error) => { if (current) toast.error(error.message); });
+    return () => { current = false; };
+  }, [date, isOnline, profile.restaurantId]);
 
   const [countedCash, setCountedCash] =
     useState("");
@@ -104,6 +122,7 @@ export default function CashClosing() {
   const canClose =
     isOnline &&
     valid &&
+    openingVerified &&
     !saving &&
     !loading &&
     !closingsLoading &&
@@ -121,12 +140,10 @@ export default function CashClosing() {
 
     if (!canClose || busy.current) return;
 
-    const confirmed = window.confirm(
-      "Confirm that all customer bills, cash expenses " +
+    const confirmed = await confirm({ title: "Confirm action", message: "Confirm that all customer bills, cash expenses " +
       "and offline orders have been reconciled. " +
       "Closing prevents further payments and expenses " +
-      "for this business date. Continue?"
-    );
+      "for this business date. Continue?" });
 
     if (!confirmed) return;
 
@@ -215,6 +232,7 @@ export default function CashClosing() {
             disabled={saving}
             onChange={(e) => {
               setDate(e.target.value);
+              setOpeningRecord(null);
               setOpeningCash("");
               setCountedCash("");
               setOtherCashOut("0");
@@ -277,6 +295,7 @@ export default function CashClosing() {
               step="0.01"
               disabled={saving}
               value={openingCash}
+              readOnly={openingSaved}
               onChange={(e) =>
                 setOpeningCash(e.target.value)
               }

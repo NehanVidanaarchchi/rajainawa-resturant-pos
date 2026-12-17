@@ -1,4 +1,4 @@
-/* ====================================
+﻿/* ====================================
    RAJAINAWA POS - MENU MANAGEMENT
 ==================================== */
 
@@ -131,7 +131,7 @@
 
 .management-table th {
   padding: 16px 18px;
-  background: #1d271f;
+  background: var(--surface-secondary);
   color: var(--app-muted);
   font-size: 11px;
   font-weight: 600;
@@ -150,7 +150,7 @@
 }
 
 .management-table tbody tr:hover {
-  background: #29372c;
+  background: var(--surface-hover);
 }
 
 .management-item {
@@ -196,12 +196,12 @@
 }
 
 .management-status.available {
-  background: #2d4734;
+  background: var(--success-light);
   color: var(--accent);
 }
 
 .management-status.unavailable {
-  background: #453737;
+  background: var(--danger-light);
   color: var(--danger);
 }
 
@@ -216,7 +216,7 @@
   height: 33px;
   display: grid;
   place-items: center;
-  background: #1a241c;
+  background: var(--surface);
   border: 1px solid var(--app-border);
   border-radius: 7px;
   color: var(--app-accent);
@@ -360,7 +360,7 @@
 
 .management-field input::placeholder,
 .management-field textarea::placeholder {
-  color: #7e8d81;
+  color: var(--text-muted);
 }
 
 .management-form-grid {
@@ -392,7 +392,7 @@
 .product-image-upload {
   min-height: 155px;
   padding: 15px;
-  border: 1px dashed #536c59;
+  border: 1px dashed var(--border-strong);
   border-radius: 12px;
   background: var(--surface-inset);
 
@@ -502,13 +502,13 @@
 .management-notice {
   background: var(--surface-warning);
   color: var(--warning);
-  border: 1px solid #655538;
+  border: 1px solid var(--border-warning);
 }
 
 .management-error {
-  background: #452e2e;
-  color: #f0b9b9;
-  border: 1px solid #674040;
+  background: var(--danger-light);
+  color: var(--danger);
+  border: 1px solid var(--border-danger);
 }
 
 /* ====================================
@@ -574,3 +574,15 @@
     padding: 12px;
   }
 }
+
+.online-payment-form { display: grid; gap: 1rem; margin-block-start: 1rem; }
+.online-payment-form label { display: grid; gap: 0.375rem; }
+.online-payment-form input, .online-payment-form button { min-height: 44px; }
+.management-card {
+  margin-block-end: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.management-card summary { cursor: pointer; font-weight: 700; }

@@ -9,6 +9,7 @@ import {
   ReceiptText,
   LoaderCircle,
   Printer,
+  Trash2,
 } from "lucide-react";
 
 import {
@@ -26,6 +27,8 @@ import {
 import "../../styles/management.css";
 import "../../styles/payment.css";
 import { toMilliseconds } from "../../utils/timeUtils";
+import ManagementDialog from "../../components/ManagementDialog";
+import { deletePayment } from "../../services/restaurantFinanceService";
 import ReceiptModal from "../../components/pos/ReceiptModal";
 
 function getBusinessDate(timestamp) {
@@ -69,7 +72,28 @@ function formatPaymentDate(timestamp) {
 }
 
 export default function Payments() {
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
+  const voids = useRestaurantCollection(profile.restaurantId, "paymentVoids");
+  const voidedIds = new Set(voids.data.map((entry) => entry.id));
+  const [correction, setCorrection] = useState(null);
+  const [reason, setReason] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  async function submitDelete(event) {
+    event.preventDefault();
+    if (deleting || !correction) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      await deletePayment(profile.restaurantId, user.uid, correction.id, reason);
+      setCorrection(null);
+    } catch (error) {
+      setDeleteError(error.message);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   const {
     data: payments,
@@ -108,9 +132,7 @@ export default function Payments() {
   const todayPayments =
     completedPayments.filter(
       (payment) =>
-        getBusinessDate(
-          payment.createdAt
-        ) === today
+        !voidedIds.has(payment.id) && (payment.businessDate || getBusinessDate(payment.createdAt)) === today
     );
 
   function sumPayments(records) {
@@ -378,14 +400,22 @@ export default function Payments() {
                     (payment) => (
                       <tr key={payment.id}>
 
-                        <td>
+                        <td className="payment-receipt-cell">
                           <div className="payment-receipt-id">
                             {payment.receiptNumber}
                           </div>
-                          <button type="button" className="management-secondary receipt-history-action"
-                            onClick={() => setReceiptId(payment.id)}>
-                            <Printer size={15} /> Reprint
-                          </button>
+                          {voidedIds.has(payment.id) && <p>Previously voided</p>}
+                          <div className="payment-receipt-actions">
+                            <button type="button" className="management-secondary"
+                              onClick={() => setReceiptId(payment.id)}>
+                              <Printer size={16} aria-hidden="true" /> Reprint
+                            </button>
+                            <button type="button" className="management-secondary payment-delete-action"
+                              disabled={fromCache}
+                              onClick={() => { setReason(""); setDeleteError(""); setCorrection(payment); }}>
+                              <Trash2 size={16} aria-hidden="true" /> Delete payment
+                            </button>
+                          </div>
                         </td>
 
                         <td>
@@ -437,6 +467,26 @@ export default function Payments() {
 
       </article>
 
+      {(voids.error || voids.fromCache) && <p role="status">{voids.error || "Payment corrections are not verified offline."}</p>}
+      {correction && (
+        <ManagementDialog label="Delete payment" className="payment-delete-dialog" busy={deleting} onClose={() => setCorrection(null)}>
+          <form onSubmit={submitDelete}>
+            <div className="management-modal-body">
+              <h2>Delete payment for receipt {correction.receiptNumber}?</h2>
+              <p>This permanently removes the payment and receipt from payment history. The next receipt uses the next number. Any refund must be handled separately.</p>
+              <label className="management-field">Deletion reason
+                <textarea required rows={3} maxLength={500} disabled={deleting} value={reason}
+                  onChange={(event) => setReason(event.target.value)} />
+              </label>
+              {deleteError && <p className="management-error" role="alert">{deleteError}</p>}
+            </div>
+            <div className="management-modal-footer">
+              <button type="button" className="management-secondary" autoFocus disabled={deleting} onClick={() => setCorrection(null)}>Cancel</button>
+              <button type="submit" className="management-danger" disabled={deleting || !reason.trim()}>{deleting ? "Deleting…" : "Delete payment"}</button>
+            </div>
+          </form>
+        </ManagementDialog>
+      )}
       {receiptId && (
         <ReceiptModal key={receiptId} restaurantId={profile.restaurantId} paymentId={receiptId}
           onClose={() => setReceiptId(null)} />

@@ -1,3 +1,4 @@
+import useConfirm from "../../hooks/useConfirm";
 import { useState } from "react";
 
 import {
@@ -36,6 +37,7 @@ import "../../styles/management.css";
 import "../../styles/orders.css";
 
 export default function Orders() {
+  const confirm = useConfirm();
   const { profile } = useAuth();
 
   const restaurantId =
@@ -119,9 +121,7 @@ export default function Orders() {
     ) return;
 
     if (
-      !window.confirm(
-        "Migrate existing orders to kitchen tickets?"
-      )
+      !await confirm({ title: "Confirm action", message: "Migrate existing orders to kitchen tickets?" })
     ) return;
 
     try {

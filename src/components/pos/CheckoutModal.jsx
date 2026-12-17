@@ -1,4 +1,4 @@
-import {
+﻿import {
   useState,
   useRef,
   useEffect,
@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   LoaderCircle,
   Printer,
-  Check,
 } from "lucide-react";
 
 import toast from "react-hot-toast";
@@ -39,7 +38,9 @@ import { withCheckoutGuard } from "../../services/offlineOrderService";
 import { calculateServiceCharge, getServiceChargeSettings } from "../../services/serviceChargeService";
 import "../../styles/management.css";
 import "../../styles/payment.css";
-import "../../styles/service-charge.css";
+import { AccessibleCheckbox, LiveStatus } from "../ui";
+import { loadBankDetails } from "../../services/restaurantFinanceService";
+import { publishTransfer } from "../../services/customerDisplayService";
 
 const paymentMethods = [
   {
@@ -49,18 +50,20 @@ const paymentMethods = [
   },
   {
     id: "card",
-    label: "Card",
+    label: "Bank / Card",
     icon: CreditCard,
   },
   {
     id: "transfer",
-    label: "Transfer",
+    label: "Online Transfer",
     icon: Landmark,
   },
 ];
 
 export default function CheckoutModal({
   order,
+  initialServiceCharge = false,
+  onServiceChargeChange,
   isOnline,
   onClose,
   onSuccess,
@@ -100,7 +103,10 @@ export default function CheckoutModal({
   const [confirming, setConfirming] = useState(false);
   const [chargeSettings, setChargeSettings] = useState(null);
   const [chargeError, setChargeError] = useState(false);
-  const [applyServiceCharge, setApplyServiceCharge] = useState(false);
+  const [chargeRetry, setChargeRetry] = useState(0);
+  const [applyServiceCharge, setApplyServiceCharge] = useState(initialServiceCharge);
+  const [bankDetails, setBankDetails] = useState(null);
+  const [bankError, setBankError] = useState("");
   const direct = Boolean(order.requestFingerprint);
   const eligibleCents = order.serviceEligibleCents ?? 0;
 
@@ -111,7 +117,7 @@ export default function CheckoutModal({
       if (active) { setChargeSettings(settings); setChargeError(false); }
     }).catch(() => { if (active) setChargeError(true); });
     return () => { active = false; };
-  }, [direct, isOnline, eligibleCents, profile.restaurantId]);
+  }, [direct, isOnline, eligibleCents, profile.restaurantId, chargeRetry]);
 
   const busyRef = useRef(false);
 
@@ -155,6 +161,7 @@ export default function CheckoutModal({
     configuredRateBps > 0 && eligibleCents > 0;
   const serviceChargeRateBps = canApplyServiceCharge ? configuredRateBps : 0;
   const serviceChargeSelected = canApplyServiceCharge && applyServiceCharge;
+  const serviceChargePending = direct && applyServiceCharge && !canApplyServiceCharge;
   const chargeCents = serviceChargeSelected ? calculateServiceCharge(eligibleCents, serviceChargeRateBps) : 0;
   const payableCents =
     originalTotalCents -
@@ -162,6 +169,33 @@ export default function CheckoutModal({
 
   const payable =
     payableCents / 100;
+
+  useEffect(() => {
+    if (method !== "transfer" || !isOnline || result) return;
+    let current = true;
+    loadBankDetails(profile.restaurantId).then((details) => {
+      if (!current) return;
+      setBankDetails(details);
+      setBankError(details ? "" : "Ask an admin to configure online payment details.");
+    }).catch(() => {
+      if (current) {
+        setBankDetails(null);
+        setBankError("Could not load bank details for the customer display.");
+      }
+    });
+    return () => { current = false; };
+  }, [method, isOnline, result, profile.restaurantId]);
+
+  useEffect(() => {
+    if (method !== "transfer" || !isOnline || result || !bankDetails || invalidDiscount || payableCents <= 0) return;
+    const publish = () => publishTransfer(bankDetails, payableCents);
+    publish();
+    const timer = window.setInterval(publish, 5000);
+    return () => {
+      window.clearInterval(timer);
+      publishTransfer(null);
+    };
+  }, [method, isOnline, result, bankDetails, invalidDiscount, payableCents]);
 
   const receivedCents =
     toCents(Number(received || 0));
@@ -184,6 +218,7 @@ export default function CheckoutModal({
   const canSubmit =
     isOnline &&
     !processing &&
+    !serviceChargePending &&
     !invalidDiscount &&
     originalTotalCents > discountCents &&
     !insufficientCash &&
@@ -398,7 +433,8 @@ export default function CheckoutModal({
         </ManagementDialog>
         {showReceipt && (
           <ReceiptModal key={result.paymentId} restaurantId={profile.restaurantId}
-            paymentId={result.paymentId} onClose={() => setShowReceipt(false)} />
+            paymentId={result.paymentId} onClose={() => setShowReceipt(false)}
+            onPrintFinished={handleFinish} />
         )}
       </>
     );
@@ -406,7 +442,7 @@ export default function CheckoutModal({
 
   return (
     <>
-    <ManagementDialog label="Checkout" className="checkout-modal" busy={processing} onClose={onClose}>
+    <ManagementDialog label="Checkout" className="checkout-modal checkout-editor" busy={processing} onClose={onClose}>
 
         <div className="management-modal-header">
 
@@ -450,7 +486,7 @@ export default function CheckoutModal({
           )}
 
           {error && (
-            <div className="management-error">
+            <div className="management-error" role="alert">
               {error}
             </div>
           )}
@@ -583,24 +619,28 @@ export default function CheckoutModal({
 
             {direct && (
               <>
-                <label className="service-charge-option">
-                  <input className="service-charge-input" type="checkbox"
-                    checked={serviceChargeSelected}
-                    disabled={fieldsLocked || !canApplyServiceCharge}
-                    aria-describedby="checkout-service-charge-help"
-                    onChange={(event) => setApplyServiceCharge(event.target.checked)} />
-                  <span className="service-charge-tick" aria-hidden="true"><Check size={17} /></span>
-                  <strong>Apply service charge{serviceChargeRateBps > 0 ? ` (${serviceChargeRateBps / 100}%)` : ""}</strong>
-                  <span className="service-charge-amount" aria-hidden="true">
-                    {formatCurrency(calculateServiceCharge(eligibleCents, serviceChargeRateBps) / 100)}
-                  </span>
-                </label>
-                <p id="checkout-service-charge-help" className="payment-help">
-                  {eligibleCents <= 0 ? "This bill has no eligible items."
+                <AccessibleCheckbox
+                  label={serviceChargeRateBps > 0 ? `Apply service charge (${serviceChargeRateBps / 100}%)` : "Apply service charge"}
+                  description={eligibleCents <= 0 ? "This bill has no eligible items. A manager can enable service charge for products before they are added to a bill."
                     : chargeError ? "Service charge settings could not be loaded."
-                      : serviceChargeRateBps > 0 ? `Optional. Applies to ${formatCurrency(eligibleCents / 100)} of eligible food.`
-                        : chargeSettings ? "Service charge is disabled in Settings." : "Loading service charge settings…"}
-                </p>
+                      : canApplyServiceCharge ? `${formatCurrency(calculateServiceCharge(eligibleCents, serviceChargeRateBps) / 100)} on ${formatCurrency(eligibleCents / 100)} of eligible food.`
+                        : !isOnline ? "Connect to apply a service charge."
+                          : chargeSettings ? "Service charge is disabled in Settings." : "Loading service charge settings…"}
+                  checked={applyServiceCharge}
+                  disabled={fieldsLocked || (!canApplyServiceCharge && !applyServiceCharge)}
+                  onChange={(selected) => {
+                    setApplyServiceCharge(selected);
+                    onServiceChargeChange?.(selected);
+                  }}
+                />
+                {chargeError && isOnline && eligibleCents > 0 && (
+                  <button type="button" className="management-secondary" disabled={fieldsLocked}
+                    onClick={() => {
+                      setChargeError(false);
+                      setChargeSettings(null);
+                      setChargeRetry((retry) => retry + 1);
+                    }}>Retry loading service charge</button>
+                )}
                 {serviceChargeSelected && (
                   <div className="payment-detail-row">
                     <span>Service charge added</span><strong>{formatCurrency(chargeCents / 100)}</strong>
@@ -608,6 +648,7 @@ export default function CheckoutModal({
                 )}
               </>
             )}
+            <LiveStatus message={`Amount payable ${formatCurrency(payable)}`} />
             <div className="checkout-total">
               <span>Amount payable</span>
 
@@ -618,177 +659,181 @@ export default function CheckoutModal({
 
           </div>
 
-          <div className="checkout-section-title">
-            <Wallet size={20} />
-            <h3>Payment method</h3>
-          </div>
+          <section className="checkout-payment" aria-labelledby="checkout-method-title">
+            <div className="checkout-section-title">
+              <Wallet size={20} aria-hidden="true" />
+              <h3 id="checkout-method-title">Payment method</h3>
+            </div>
 
-          <div className="payment-methods">
+            <div className="payment-methods">
 
-            {paymentMethods.map((item) => (
-              <button
-                type="button"
-                key={item.id}
-                disabled={fieldsLocked}
-                className={`payment-method ${
-                  method === item.id
-                    ? "selected"
-                    : ""
-                }`}
-                onClick={() =>
-                  setMethod(item.id)
-                }
-              >
-                <item.icon size={26} />
-                <span>{item.label}</span>
-              </button>
-            ))}
-
-          </div>
-
-          {method === "cash" ? (
-            <div className="cash-payment-section">
-
-              <label className="management-field">
-                <span>Cash received (LKR)</span>
-
-                <input
-                  type="number"
-                  required
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={received}
-                  disabled={fieldsLocked}
-                  onChange={(e) =>
-                    setReceived(e.target.value)
-                  }
-                />
-              </label>
-
-              <div className="cash-quick-buttons">
-
+              {paymentMethods.map((item) => (
                 <button
                   type="button"
-                  className="management-secondary"
+                  key={item.id}
                   disabled={fieldsLocked}
+                  aria-pressed={method === item.id}
+                  className={`payment-method ${
+                    method === item.id
+                      ? "selected"
+                      : ""
+                  }`}
                   onClick={() =>
-                    setReceived(
-                      payable.toFixed(2)
-                    )
+                    setMethod(item.id)
                   }
                 >
-                  Exact amount
+                  <item.icon size={22} aria-hidden="true" />
+                  <span>{item.label}</span>
                 </button>
+              ))}
 
-                {[1000, 2000, 5000, 10000]
-                  .filter(
-                    (amount) =>
-                      amount >= payable
-                  )
-                  .map((amount) => (
-                    <button
-                      type="button"
-                      className="management-secondary"
-                      key={amount}
-                      disabled={fieldsLocked}
-                      onClick={() =>
-                        setReceived(
-                          String(amount)
-                        )
-                      }
-                    >
-                      {formatCurrency(amount)}
-                    </button>
-                  ))}
+            </div>
 
-              </div>
+            {method === "cash" ? (
+              <div className="cash-payment-section">
 
-              <div className="checkout-change">
+                <label className="management-field">
+                  <span>Cash received (LKR)</span>
 
-                <div>
-                  <span>
-                    Change to customer
-                  </span>
-                  <small>
-                    Cash balance
-                  </small>
+                  <input
+                    type="number"
+                    required
+                    min="0"
+                    step="0.01"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={received}
+                    disabled={fieldsLocked}
+                    onChange={(e) =>
+                      setReceived(e.target.value)
+                    }
+                  />
+                </label>
+
+                <div className="cash-quick-buttons">
+
+                  <button
+                    type="button"
+                    className="management-secondary"
+                    disabled={fieldsLocked}
+                    onClick={() =>
+                      setReceived(
+                        payable.toFixed(2)
+                      )
+                    }
+                  >
+                    Exact amount
+                  </button>
+
+                  {[1000, 2000, 5000, 10000]
+                    .filter(
+                      (amount) =>
+                        amount >= payable
+                    )
+                    .map((amount) => (
+                      <button
+                        type="button"
+                        className="management-secondary"
+                        key={amount}
+                        disabled={fieldsLocked}
+                        onClick={() =>
+                          setReceived(
+                            String(amount)
+                          )
+                        }
+                      >
+                        {formatCurrency(amount)}
+                      </button>
+                    ))}
+
                 </div>
 
-                <strong>
-                  {formatCurrency(
-                    changeCents / 100
+                <div className="checkout-change">
+
+                  <div>
+                    <span>
+                      Change to customer
+                    </span>
+                    <small>
+                      Cash balance
+                    </small>
+                  </div>
+
+                  <strong>
+                    {formatCurrency(
+                      changeCents / 100
+                    )}
+                  </strong>
+
+                </div>
+
+                {received !== "" &&
+                  insufficientCash && (
+                    <p className="checkout-error">
+                      Insufficient cash received.
+                    </p>
                   )}
-                </strong>
 
               </div>
-
-              {received !== "" &&
-                insufficientCash && (
-                  <p className="checkout-error">
-                    Insufficient cash received.
-                  </p>
-                )}
-
-            </div>
-          ) : (
-            <div className="noncash-payment">
-
-              <label className="management-field">
-
-                <span>
-                  Transaction reference
-                </span>
-
-                <input
-                  required
-                  maxLength={100}
-                  disabled={fieldsLocked}
-                  value={reference}
-                  placeholder="Enter reference number"
-                  onChange={(e) =>
-                    setReference(e.target.value)
-                  }
-                />
-
-              </label>
-
-              <p className="payment-help">
-                Verify the payment on your
-                card terminal or bank account
-                before confirming.
-              </p>
-
-            </div>
-          )}
-
-          <button
-            type="submit"
-            className="management-primary checkout-submit"
-            disabled={!canSubmit}
-          >
-            {processing ? (
-              <LoaderCircle
-                size={21}
-                className="auth-spinner"
-              />
             ) : (
-              <CheckCircle2 size={21} />
+              <div className="noncash-payment">
+                {method === "transfer" && bankError && <p role="status">{bankError}</p>}
+
+                <label className="management-field">
+
+                  <span>
+                    Transaction reference
+                  </span>
+
+                  <input
+                    required
+                    maxLength={100}
+                    disabled={fieldsLocked}
+                    value={reference}
+                    placeholder="Enter reference number"
+                    onChange={(e) =>
+                      setReference(e.target.value)
+                    }
+                  />
+
+                </label>
+
+                <p className="payment-help">
+                  Verify the payment on your
+                  card terminal or bank account
+                  before confirming.
+                </p>
+
+              </div>
             )}
 
-            {processing
-              ? "Processing payment..."
-              : uncertain
-              ? "Check or retry payment"
-              : "Complete payment"}
-          </button>
+            <button
+              type="submit"
+              className="management-primary checkout-submit"
+              disabled={!canSubmit}
+            >
+              {processing ? (
+                <LoaderCircle
+                  size={21}
+                  className="auth-spinner"
+                />
+              ) : (
+                <CheckCircle2 size={21} />
+              )}
 
-          <p className="payment-help">
-            Completing payment closes this
-            customer bill and releases its
-            associated dining table.
-          </p>
+              {processing
+                ? "Processing payment..."
+                : uncertain
+                ? "Check or retry payment"
+                : "Complete payment"}
+            </button>
+
+            <p className="payment-help">
+              {order.orderType === "takeaway"
+                ? "Completing payment marks this takeaway bill as paid."
+                : "Completing payment closes this bill and releases the dining table."}
+            </p>
+          </section>
 
         </form>
 

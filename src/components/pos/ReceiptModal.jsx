@@ -1,9 +1,14 @@
 import {
   useEffect,
+  useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 
 import ManagementDialog from "../ManagementDialog";
+import { AccessibleCheckbox } from "../ui";
+import { calculateServiceCharge, getServiceChargeSettings } from "../../services/serviceChargeService";
+import { formatCurrency } from "../../utils/currency";
 import { useAuth } from "../../context/useAuth";
 
 import {
@@ -32,7 +37,10 @@ export default function ReceiptModal({
   restaurantId,
   paymentId,
   orderId,
+  applyServiceCharge = false,
+  onServiceChargeChange,
   onClose,
+  onPrintFinished = onClose,
 }) {
   const { user } = useAuth();
   const userId = user?.uid;
@@ -47,12 +55,34 @@ export default function ReceiptModal({
 
   const [printing, setPrinting] =
     useState(false);
+  const printButton = useRef(null);
 
   const [error, setError] =
     useState("");
 
   const [reload, setReload] =
     useState(0);
+  const [chargeSettings, setChargeSettings] = useState(null);
+  const [chargeError, setChargeError] = useState(false);
+  const eligibleCents = receipt?.serviceEligibleCents ?? 0;
+  const chargeAvailable = chargeSettings?.enabled === true &&
+    chargeSettings.rateBps > 0 && eligibleCents > 0 && Boolean(receipt?.requestFingerprint);
+  const chargeCents = chargeAvailable ? calculateServiceCharge(eligibleCents, chargeSettings.rateBps) : 0;
+  const preview = chargeAvailable && applyServiceCharge ? {
+    ...receipt,
+    serviceCharge: chargeCents / 100,
+    total: (receipt.totalCents + chargeCents) / 100,
+  } : receipt;
+  const canEditCharge = Boolean(orderId && onServiceChargeChange);
+
+  useEffect(() => {
+    if (!canEditCharge) return;
+    let current = true;
+    getServiceChargeSettings(restaurantId).then((settings) => {
+      if (current) setChargeSettings(settings);
+    }).catch(() => { if (current) setChargeError(true); });
+    return () => { current = false; };
+  }, [canEditCharge, orderId, restaurantId]);
 
   useEffect(() => {
     let active = true;
@@ -103,16 +133,18 @@ export default function ReceiptModal({
       setPrinting(true);
 
       await printReceipt(
-        receipt,
+        preview,
         paperWidth
       );
 
     } catch (err) {
-      toast.error(err.message);
-
-    } finally {
-      setPrinting(false);
+      toast.error(err.message || "Unable to print the receipt.");
+      flushSync(() => setPrinting(false));
+      printButton.current?.focus({ preventScroll: true });
+      return;
     }
+
+    onPrintFinished();
   }
 
   return (
@@ -130,9 +162,16 @@ export default function ReceiptModal({
             </p>
           </div>
 
+          <button type="button" className="management-primary" ref={printButton}
+            disabled={!receipt || loading || printing} onClick={handlePrint}>
+            <Printer size={20} aria-hidden="true" />
+            {printing ? "Printing…" : orderId ? "Print bill" : "Print receipt"}
+          </button>
+
           <button
             type="button"
             className="modal-close"
+            disabled={printing}
             onClick={onClose}
             aria-label="Close receipt"
           >
@@ -190,6 +229,17 @@ export default function ReceiptModal({
               )}
               {receipt.fromCache && <p className="receipt-notice">Printing a previously saved receipt from this device.</p>}
 
+              {orderId && onServiceChargeChange && (
+                <AccessibleCheckbox
+                  label={chargeAvailable ? `Add service charge (${chargeSettings.rateBps / 100}%)` : "Add service charge"}
+                  checked={chargeAvailable && applyServiceCharge}
+                  disabled={!chargeAvailable || printing}
+                  description={chargeAvailable ? `${formatCurrency(chargeCents / 100)} rounded to the nearest Rs. 10` :
+                    chargeError ? "Service charge settings could not be loaded." :
+                    eligibleCents <= 0 ? "This bill has no eligible items." : "Service charge is unavailable for this bill."}
+                  onChange={onServiceChargeChange}
+                />
+              )}
               <div className="receipt-paper-options">
 
                 {[58, 80].map((width) => (
@@ -226,7 +276,7 @@ export default function ReceiptModal({
                   title="Receipt print preview"
                   sandbox=""
                   srcDoc={createReceiptHTML(
-                    receipt,
+                    preview,
                     paperWidth
                   )}
                   style={{
@@ -243,22 +293,10 @@ export default function ReceiptModal({
                 <button
                   type="button"
                   className="management-secondary"
+                  disabled={printing}
                   onClick={onClose}
                 >
                   Close
-                </button>
-
-                <button
-                  type="button"
-                  className="management-primary"
-                  disabled={printing}
-                  onClick={handlePrint}
-                >
-                  <Printer size={20} />
-
-                  {printing
-                    ? "Opening printer..."
-                    : orderId ? "Print bill" : "Print receipt"}
                 </button>
 
               </div>

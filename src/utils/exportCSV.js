@@ -93,10 +93,11 @@ export function exportSalesReport(
       ]),
 
       [],
-      ["Food", "Quantity", "Gross sales"],
+      ["Product", "Size", "Quantity", "Gross sales"],
 
       ...report.foodSales.map((item) => [
         item.name,
+        item.variantName,
         item.quantity,
         item.grossSales,
       ]),

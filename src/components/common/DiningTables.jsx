@@ -33,16 +33,19 @@ export default function DiningTables({ tableState, onSelect, drafts = {}, queued
           <div className="restaurant-table-grid">
             {tables.map((table) => {
               const Tag = onSelect ? "button" : "div";
+              const StatusIcon = table.status === "available" ? CheckCircle2 : Clock3;
               return (
                 <Tag
                   key={table.id}
                   className={`restaurant-table ${table.status}`}
                   {...(onSelect && { type: "button", onClick: () => onSelect(table.id) })}
                 >
-                  <Armchair size={26} />
+                  <Armchair size={26} aria-hidden="true" />
                   <strong>{table.name}</strong>
                   <span>{table.area} · {table.capacity} seats</span>
-                  <span className={`table-status ${table.status}`}>{table.status}</span>
+                  <span className={`table-status ${table.status}`}>
+                    <StatusIcon size={14} aria-hidden="true" /> {table.status}
+                  </span>
                   {queuedTables?.has(table.id) ? <span>Awaiting sync</span>
                     : drafts[table.id]?.items.length > 0 && <span>Draft order</span>}
                 </Tag>

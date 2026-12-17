@@ -1,4 +1,6 @@
-export async function compressImage(file, maxLength = 200000) {
+export async function compressImage(file, maxLength = 200000, {
+  maxWidth = 480, maxHeight = 480, initialQuality = 0.8, qualityStep = 0.1,
+} = {}) {
   if (!file) {
     throw new Error("Select an image.");
   }
@@ -33,11 +35,9 @@ export async function compressImage(file, maxLength = 200000) {
     const canvas =
       document.createElement("canvas");
 
-    const maxSize = 480;
-
     const scale = Math.min(
-      maxSize / image.width,
-      maxSize / image.height,
+      maxWidth / image.width,
+      maxHeight / image.height,
       1
     );
 
@@ -76,7 +76,7 @@ export async function compressImage(file, maxLength = 200000) {
       canvas.height
     );
 
-    let quality = 0.8;
+    let quality = initialQuality;
 
     let result = canvas.toDataURL(
       "image/jpeg",
@@ -87,7 +87,7 @@ export async function compressImage(file, maxLength = 200000) {
       result.length > maxLength &&
       quality > 0.25
     ) {
-      quality -= 0.1;
+      quality = Math.max(0.25, quality - qualityStep);
 
       result = canvas.toDataURL(
         "image/jpeg",

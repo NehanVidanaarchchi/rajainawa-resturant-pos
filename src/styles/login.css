@@ -1,4 +1,4 @@
-/* =====================================
+﻿/* =====================================
    LOGIN PAGE
 ===================================== */
 
@@ -10,7 +10,10 @@
   align-items: center;
   justify-content: center;
 
-  background: #151c17;
+  background:
+    radial-gradient(ellipse at 12% 12%, var(--primary-light), transparent 58%),
+    radial-gradient(ellipse at 95% 95%, var(--info-light), transparent 48%),
+    var(--background);
   color: var(--text-primary);
 
   padding: 24px;
@@ -20,18 +23,18 @@
 
 .login-card {
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
 
   background: var(--surface);
 
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: calc(var(--radius-xl) + 6px);
 
   padding: 32px;
 
   box-sizing: border-box;
 
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-lg);
 }
 
 /* BRANDING */
@@ -53,8 +56,8 @@
   display: grid;
   place-items: center;
 
-  background: var(--surface-sage);
-  color: var(--accent);
+  background: var(--nav-surface);
+  color: var(--nav-accent);
 
   border-radius: 18px;
 
@@ -63,7 +66,8 @@
 
 .login-brand h1 {
   font-size: 30px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.04em;
 
   margin: 0;
 }
@@ -121,7 +125,7 @@
   font-size: 12px;
   font-weight: 500;
 
-  color: #c8d4cb;
+  color: var(--text-secondary);
 }
 
 .login-input {
@@ -164,7 +168,7 @@
 }
 
 .login-input input::placeholder {
-  color: #738278;
+  color: var(--text-muted);
 }
 
 .login-pin-input input {
@@ -201,7 +205,7 @@
   min-height: 52px;
 
   background: var(--accent);
-  color: #151c17;
+  color: var(--on-accent);
 
   border: none;
   border-radius: 10px;
@@ -216,7 +220,7 @@
 }
 
 .login-primary:hover:not(:disabled) {
-  background: #c2e9ce;
+  background: var(--accent-hover);
 }
 
 .login-primary:disabled {
@@ -246,7 +250,7 @@
 /* ERRORS AND OFFLINE */
 
 .login-error {
-  background: #382626;
+  background: var(--surface-danger);
   border: 1px solid var(--border-danger);
 
   color: var(--danger);
@@ -267,10 +271,10 @@
 
   gap: 10px;
 
-  background: #3c3525;
-  border: 1px solid #625538;
+  background: var(--surface-warning);
+  border: 1px solid var(--border-warning);
 
-  color: #e8ce8f;
+  color: var(--warning);
 
   padding: 12px;
 

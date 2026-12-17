@@ -1,3 +1,4 @@
+import useConfirm from "../../hooks/useConfirm";
 import { useState } from "react";
 import { Download, RefreshCw, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
@@ -11,6 +12,7 @@ import "../../styles/sync.css";
 const labels = { pending: "Waiting to sync", syncing: "Synchronizing", conflict: "Needs review", synced: "Synced", archived: "Archived locally" };
 
 export default function SyncCenter() {
+  const confirm = useConfirm();
   const { scope, records, loading, error } = useSyncQueue();
   const online = useNetwork();
   const [filter, setFilter] = useState("all");
@@ -30,7 +32,7 @@ export default function SyncCenter() {
   }
 
   async function archive(record) {
-    if (!window.confirm("Verify the bill in Firebase first. Archive this conflict locally and stop retrying it?")) return;
+    if (!await confirm({ title: "Confirm action", message: "Verify the bill in Firebase first. Archive this conflict locally and stop retrying it?" })) return;
     try {
       await archiveConflict(scope, record.id);
       toast.success("Conflict archived on this device.");

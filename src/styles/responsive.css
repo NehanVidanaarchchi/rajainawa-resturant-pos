@@ -1,0 +1,102 @@
+﻿/* Size the workspace by its usable width, including when the sidebar is open. */
+@media screen {
+  .app-content { container: workspace / inline-size; min-inline-size: 0; }
+
+  :is(.management-table-scroll, .management-table-wrapper, .ui-table-container,
+      .business-transactions-wrapper, .business-chart-data) {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  :is(.app-topbar, .topbar-left, .pw-toolbar, .management-toolbar,
+      .panel-heading, .business-panel-header) > :where(div, section) {
+    min-inline-size: 0;
+  }
+
+  .topbar-left h2, .panel-heading h2, .kds-ticket-table h3 {
+    overflow-wrap: anywhere;
+  }
+
+  .topbar-right { flex-wrap: wrap; justify-content: flex-end; }
+  .topbar-right :is(.topbar-fullscreen, .topbar-avatar) { flex-shrink: 0; }
+
+  .pw-toolbar { flex-wrap: wrap; }
+  .pw-toolbar .pw-search { flex: 1 1 12rem; }
+  .pw-body.pw-paid { grid-template-columns: minmax(0, 1fr); }
+  .pw-product-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 122px), 1fr));
+  }
+
+  .management-modal,
+  .ui-modal[open] {
+    max-inline-size: calc(100% - 16px);
+    max-block-size: calc(100dvh - 16px);
+  }
+
+  .management-modal fieldset { min-inline-size: 0; }
+  .management-modal-footer { flex-wrap: wrap; }
+
+  .dashboard-stat,
+  .business-stat,
+  .kds-stat {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @container workspace (max-width: 840px) {
+    .pw-body:not(.pw-paid) { grid-template-columns: 86px minmax(0, 1fr); }
+    .pw-order-jump { display: inline-flex; }
+    .pw-body .pw-order-panel { grid-column: 1 / -1; position: static; max-height: none; overflow: visible; }
+    .kds-board { grid-template-columns: minmax(0, 1fr); }
+    .kds-column-content {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 265px), 1fr));
+    }
+    .business-overview-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @container workspace (max-width: 550px) {
+    .pw-body:not(.pw-paid) { grid-template-columns: minmax(0, 1fr); }
+    .pw-categories { position: static; flex-direction: row; max-height: none; }
+    .pw-category { flex: 0 0 78px; }
+    .pw-toolbar .pw-search { order: 1; flex-basis: 100%; }
+
+    .app-content .restaurant-table-grid {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+    }
+    .app-content :is(.dashboard-stats, .management-stats, .business-stats, .kds-stats) {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+    }
+    .app-content :is(.business-two-column, .business-overview-details) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    :is(.management-toolbar, .management-modal-footer, .panel-heading, .business-panel-header) {
+      flex-wrap: wrap;
+    }
+    :is(.page-heading, .kds-page-header, .kds-toolbar) {
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    :is(.report-date-fields, .receipt-settings-grid, .table-config) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .receipt-settings-preview { position: static; }
+    .management-toolbar .management-search { flex: 1 1 100%; min-width: 0; }
+  }
+
+  @media (max-width: 480px) {
+    .app-content { padding-inline: clamp(0.625rem, 4vw, 1rem); }
+    .app-topbar { flex-wrap: wrap; gap: 6px 10px; }
+    .topbar-left { flex: 1 1 8rem; }
+    .topbar-right { margin-inline-start: auto; }
+    .topbar-account { padding-inline-start: 0; }
+  }
+
+  @media (max-height: 500px) {
+    .app-topbar { position: relative; inset-block-start: auto; }
+    .app-sidebar { overflow-y: auto; }
+    .sidebar-navigation { flex: 0 0 auto; overflow: visible; }
+  }
+}

@@ -1,0 +1,147 @@
+﻿.admin-theme .page-heading { flex-wrap: wrap; }
+.admin-theme .page-heading h1 { font-size: clamp(1.6rem, 3vw, var(--font-2xl)); }
+
+.admin-theme :is(.page-heading p, .panel-heading p, .business-panel-header p, .ui-stat-description) {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.admin-theme :is(.panel-heading, .business-panel-header, .management-modal-header) h2 {
+  font-size: var(--font-xl);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.admin-theme :is(.menu-card h3, .staff-card h3, .manage-table-card h3) {
+  font-size: var(--font-lg);
+}
+
+.admin-theme :is(.dashboard-panel, .business-panel, .dashboard-stat, .business-stat, .menu-card, .staff-card, .manage-table-card) {
+  background: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-theme :is(.dashboard-stat h2, .business-stat h2, .ui-stat-value) {
+  font-size: clamp(1.45rem, 2.4vw, 2.125rem);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.admin-theme :is(.management-table, .ui-table, .business-transactions) :is(td, tbody th) {
+  font-size: var(--font-base);
+}
+
+.admin-theme :is(.management-table, .ui-table, .business-transactions) thead th {
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font-size: var(--font-sm);
+}
+
+.admin-theme :is(.management-table, .ui-table, .business-transactions) tbody tr:is(:hover, :focus-within) {
+  background: var(--primary-soft);
+}
+
+.admin-theme :is(.management-status, .inventory-status, .staff-status, .manage-table-status, .order-status) {
+  font-size: var(--font-xs);
+}
+
+.admin-theme :is(.management-primary, .management-secondary, .ui-button) {
+  font-size: var(--font-base);
+  min-height: var(--button-height);
+  overflow-wrap: anywhere;
+}
+
+.admin-theme :is(.management-actions button, .inventory-icon-button, .admin-action-btn) {
+  min-width: 48px;
+  min-height: 48px;
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--border-strong);
+}
+
+.admin-theme :is(.management-actions button, .inventory-icon-button, .admin-action-btn) svg {
+  width: 22px;
+  height: 22px;
+  color: inherit;
+  stroke: currentColor;
+}
+
+.admin-theme :is(.management-actions button.danger-action, .inventory-icon-button.danger) {
+  color: var(--danger);
+}
+
+.admin-theme :is(.management-actions button, .inventory-icon-button, .admin-action-btn):hover:not(:disabled) {
+  color: var(--primary-text);
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.admin-theme :is(.management-actions button.danger-action, .inventory-icon-button.danger):hover:not(:disabled) {
+  color: var(--primary-text);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.admin-theme :is(.management-actions, .admin-actions) {
+  flex-wrap: wrap;
+}
+
+@media (forced-colors: active) {
+  .admin-theme :is(.management-actions button, .inventory-icon-button, .admin-action-btn, .management-status) {
+    border: 1px solid ButtonText;
+  }
+}
+
+.admin-theme :is(.management-field > span, .management-field > label, .ui-label) {
+  font-size: var(--font-base);
+  color: var(--text-primary);
+}
+
+.admin-theme :is(.management-search input, .staff-toolbar select, .management-field textarea) {
+  color: var(--text-primary);
+  font-size: var(--font-base);
+}
+
+.admin-theme :is(.management-search, .staff-toolbar select) {
+  min-height: var(--input-height);
+  border-color: var(--border-strong);
+}
+
+.admin-theme .management-modal {
+  background: var(--surface);
+  color: var(--text-primary);
+  border-color: var(--border);
+}
+
+@media (max-width: 600px) {
+  .admin-theme :is(.panel-heading, .business-panel-header) { flex-wrap: wrap; }
+  .admin-theme :is(.dashboard-stats, .business-stats, .management-stats) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  }
+}
+
+.admin-theme :is(.manage-table-actions, .menu-card-actions, .staff-actions) .management-secondary {
+  background: var(--surface);
+  color: var(--primary);
+  border-color: var(--border-strong);
+}
+
+.admin-theme :is(.manage-table-actions, .menu-card-actions, .staff-actions) .management-secondary:hover:not(:disabled) {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
+}
+
+.admin-theme .variant-row {
+  flex-wrap: wrap;
+}
+
+.admin-theme .variant-row > .management-field {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+
+.admin-theme .variant-row .variant-price {
+  width: min(100%, 10rem);
+}

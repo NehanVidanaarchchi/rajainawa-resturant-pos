@@ -180,11 +180,12 @@ function KitchenBoard({ restaurantId, staffName }) {
     try {
       await updateKitchenStatus(
         orderId,
-        status
+        status,
+        true
       );
 
       toast.success(
-        status === "preparing"
+        status === "served" ? "Ticket ready to serve." : status === "preparing"
           ? "Order preparation started."
           : "Order is ready to serve."
       );
@@ -454,30 +455,8 @@ function KitchenBoard({ restaurantId, staffName }) {
           <p>Loading kitchen orders...</p>
         </div>
       ) : !error && (
-        <div className="kds-board">
-
-          {[
-            "pending",
-            "preparing",
-            "ready",
-          ].map((status) => (
-            <KitchenColumn
-              key={status}
-              status={status}
-              orders={filteredOrders.filter(
-                (order) =>
-                  order.status === status
-              )}
-              now={now}
-              isOnline={
-                isOnline && !fromCache
-              }
-              updatingIds={updatingIds}
-              onUpdate={handleUpdate}
-            />
-          ))}
-
-        </div>
+        <KitchenColumn status="active" orders={filteredOrders} now={now}
+          isOnline={isOnline && !fromCache} updatingIds={updatingIds} onUpdate={handleUpdate} />
       )}
 
       <div className="kds-bottom">

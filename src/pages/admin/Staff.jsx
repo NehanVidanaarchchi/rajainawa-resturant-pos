@@ -1,3 +1,4 @@
+import useConfirm from "../../hooks/useConfirm";
 import {
   useEffect,
   useState,
@@ -88,6 +89,7 @@ export default function Staff() {
 }
 
 function StaffWorkspace({ profile, currentUid }) {
+  const confirm = useConfirm();
   const isOnline = useNetwork();
 
   const isAdmin =
@@ -379,10 +381,8 @@ function StaffWorkspace({ profile, currentUid }) {
     const nextStatus =
       !employee.active;
 
-    const confirmed = window.confirm(
-      `${nextStatus ? "Enable" : "Disable"} ` +
-      `${employee.name}'s POS access?`
-    );
+    const confirmed = await confirm({ title: "Confirm action", message: `${nextStatus ? "Enable" : "Disable"} ` +
+      `${employee.name}'s POS access?` });
 
     if (!confirmed) return;
 

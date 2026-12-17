@@ -1,3 +1,4 @@
+import useConfirm from "../../hooks/useConfirm";
 import { useState } from "react";
 
 import {
@@ -37,6 +38,7 @@ const emptyForm = {
 };
 
 export default function Categories() {
+  const confirm = useConfirm();
   const { profile } = useAuth();
 
   const restaurantId = profile.restaurantId;
@@ -153,9 +155,7 @@ export default function Categories() {
   async function handleArchive(category) {
     if (!isOnline || fromCache || saving) return;
 
-    const confirmed = window.confirm(
-      `Archive "${category.name}"? Its products will remain stored.`
-    );
+    const confirmed = await confirm({ title: "Confirm action", message: `Archive "${category.name}"? Its products will remain stored.` });
 
     if (!confirmed) return;
 
@@ -354,7 +354,7 @@ export default function Categories() {
 
                     <td>
                       <span
-                        className={`management-status ${
+                        className={`management-status admin-status ${
                           category.active &&
                           !category.archived
                             ? "available"
@@ -370,10 +370,12 @@ export default function Categories() {
                     </td>
 
                     <td>
-                      <div className="management-actions">
+                      <div className="management-actions admin-actions">
 
                         {category.archived ? (
                           <button
+                            type="button"
+                            className="admin-action-btn"
                             title="Restore category"
                             aria-label="Restore category"
                             disabled={!canEdit}
@@ -387,6 +389,7 @@ export default function Categories() {
                           <>
                             <button
                               type="button"
+                              className="admin-action-btn"
                               title={category.active ? "Deactivate category" : "Activate category"}
                               aria-label={category.active ? "Deactivate category" : "Activate category"}
                               disabled={!canEdit}
@@ -395,6 +398,8 @@ export default function Categories() {
                               <Power size={17} />
                             </button>
                             <button
+                              type="button"
+                              className="admin-action-btn"
                               title="Edit category"
                               aria-label="Edit category"
                               disabled={!canEdit}
@@ -408,7 +413,7 @@ export default function Categories() {
                             <button
                               title="Archive category"
                               aria-label="Archive category"
-                              className="danger-action"
+                              type="button" className="admin-action-btn danger-action"
                               disabled={!canEdit}
                               onClick={() =>
                                 handleArchive(category)

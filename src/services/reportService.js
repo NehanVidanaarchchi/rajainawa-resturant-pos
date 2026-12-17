@@ -1,5 +1,7 @@
 import { httpsCallable } from "firebase/functions";
-import { functions } from "../config/firebase";
+import { doc, runTransaction, serverTimestamp } from "firebase/firestore";
+import { db, functions } from "../config/firebase";
+import { requireAdmin } from "./permissionService";
 
 import { toCents } from "../utils/currency";
 
@@ -8,19 +10,56 @@ import {
   shiftBusinessDate,
 } from "../utils/businessDate";
 
-const createExpenseFunction = httpsCallable(
-  functions,
-  "createExpense"
-);
-
 const closeCashDayFunction = httpsCallable(
   functions,
   "closeCashDay"
 );
 
-export async function createExpense(data) {
-  const result = await createExpenseFunction(data);
-  return result.data;
+export async function createExpense(data, editingId = null) {
+  const staff = await requireAdmin();
+  const { requestId, businessDate, category, paymentMethod } = data;
+  if (staff.uid !== data.expectedUserId || staff.restaurantId !== data.expectedRestaurantId ||
+      (editingId ? !/^[A-Za-z0-9_-]{16,80}$/.test(editingId) : !/^[a-f0-9]{32}$/.test(requestId ?? ""))) {
+    throw new Error("Your staff session or expense request changed.");
+  }
+  const title = String(data.title ?? "").trim();
+  const notes = String(data.notes ?? "").trim();
+  const cents = toCents(data.amount);
+  if (!title || title.length > 150 || notes.length > 500 ||
+      !Number.isSafeInteger(cents) || cents <= 0 || cents > 100000000000 ||
+      !["electricity", "water", "gas", "salary", "rent", "transport", "maintenance", "cleaning", "other"].includes(category) ||
+      !["cash", "card", "transfer"].includes(paymentMethod) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(businessDate ?? "") || businessDate > getBusinessDate()) {
+    throw Object.assign(new Error("Enter valid expense details."), { code: "invalid-argument" });
+  }
+  const restaurant = doc(db, "restaurants", staff.restaurantId);
+  const ref = doc(restaurant, "expenses", editingId ?? requestId);
+  const expense = { title, notes, category, paymentMethod, businessDate, amount: cents / 100, createdBy: staff.uid };
+  return runTransaction(db, async (transaction) => {
+    const existing = await transaction.get(ref);
+    if (editingId) {
+      if (!existing.exists() || existing.data().status !== "recorded") throw new Error("This expense is unavailable.");
+      const closing = await transaction.get(doc(restaurant, "cashClosings", existing.data().businessDate));
+      const newClosing = businessDate === existing.data().businessDate ? closing
+        : await transaction.get(doc(restaurant, "cashClosings", businessDate));
+      if (closing.exists() || newClosing.exists()) throw new Error("This business day has been closed.");
+      const { createdBy: _createdBy, ...changes } = expense;
+      transaction.update(ref, { ...changes, updatedAt: serverTimestamp(), updatedBy: staff.uid });
+      return { success: true, expenseId: editingId };
+    }
+    if (existing.exists()) {
+      if (!Object.entries(expense).every(([key, value]) => existing.data()[key] === value)) {
+        throw Object.assign(new Error("This expense request ID has already been used."), { code: "already-exists" });
+      }
+    } else {
+      const closing = await transaction.get(doc(restaurant, "cashClosings", businessDate));
+      if (closing.exists()) throw Object.assign(new Error("This business day has been closed."), { code: "failed-precondition" });
+      transaction.set(ref, {
+        ...expense, staffName: staff.name || staff.username, status: "recorded", createdAt: serverTimestamp(),
+      });
+    }
+    return { success: true, expenseId: requestId };
+  });
 }
 
 export async function closeCashDay(data) {
@@ -192,19 +231,22 @@ export function buildSalesReport({
     }
 
     for (const item of items) {
-      const key = item.productId || item.productName;
+      const productId = item.productId || item.productName;
+      const variantName = item.variantName || "Normal";
+      const key = JSON.stringify([productId, item.variantId || variantName]);
       const quantity = item.quantity;
-      if (!key || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
+      if (!productId || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
 
       const food = foodMap.get(key) || {
         id: key,
         name: item.productName || item.productId,
+        variantName,
         quantity: 0,
         grossCents: 0,
       };
 
       food.quantity += quantity;
-      food.grossCents += toCents(item.lineTotal || 0);
+      food.grossCents += item.lineTotalCents ?? toCents(item.lineTotal ?? (item.unitPrice || 0) * quantity);
 
       foodMap.set(key, food);
 

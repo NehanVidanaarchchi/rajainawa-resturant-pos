@@ -1,3 +1,4 @@
+﻿import { runReceiptPrint } from "../services/printService";
 import { toMilliseconds } from "./timeUtils";
 
 function escapeHtml(value) {
@@ -24,7 +25,7 @@ export function receiptMoney(value) {
     : "0.00";
 }
 
-export function receiptDate(timestamp) {
+export function receiptDate(timestamp, includeTime = true) {
   const time = toMilliseconds(timestamp);
   if (time === null) return "Date unavailable";
   const date = new Date(time);
@@ -34,16 +35,15 @@ export function receiptDate(timestamp) {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    ...(includeTime ? { hour: "2-digit", minute: "2-digit" } : {}),
   });
 }
 
 export function paymentMethodLabel(method) {
   const labels = {
-    cash: "CASH",
-    card: "CARD",
-    transfer: "BANK TRANSFER",
+    cash: "Cash",
+    card: "Bank / Card",
+    transfer: "Online Transfer",
   };
 
   return labels[method] || String(method || "");
@@ -80,14 +80,13 @@ export function createReceiptHTML(
     (item) => `
       <div class="item">
         <div class="item-name">
-          ${escapeHtml(item.productName)}
+          ${escapeHtml(item.productName)}${item.variantName ? ` - ${escapeHtml(item.variantName)}` : ""}
         </div>
 
         <div class="line">
           <span>
-            ${escapeHtml(item.variantName)}
-            · ${escapeHtml(item.quantity)}
-            x ${receiptMoney(item.unitPrice)}
+            ${escapeHtml(item.quantity)}
+            × ${receiptMoney(item.unitPrice).replace(/\.00$/, "")}
           </span>
 
           <strong>
@@ -134,7 +133,7 @@ export function createReceiptHTML(
           .receipt {
             width: ${contentWidth}mm;
             margin: 0 auto;
-            padding: 3mm 1mm;
+            padding: 3mm 2mm;
           }
 
           .header {
@@ -142,15 +141,18 @@ export function createReceiptHTML(
           }
 
           .logo {
-            max-width: 30mm;
-            max-height: 22mm;
+            display: block;
+            width: auto;
+            height: auto;
+            max-width: min(100%, ${width === 58 ? 30 : 42}mm);
+            max-height: 27mm;
             object-fit: contain;
-            margin-bottom: 3mm;
+            margin: 0 auto 1.5mm;
             filter: grayscale(1);
           }
 
           h1 {
-            font-size: ${width === 58 ? 16 : 20}px;
+            font-size: ${width === 58 ? 11 : 13}px;
             margin: 0 0 5px;
             overflow-wrap: anywhere;
           }
@@ -161,15 +163,16 @@ export function createReceiptHTML(
             overflow-wrap: anywhere;
           }
 
-          .receipt-title {
-            font-weight: bold;
-            margin: 8px 0;
+          .header > p {
+            font-size: ${width === 58 ? 9 : 10}px;
           }
 
           .divider {
-            border-top: 1px dashed #000;
-            margin: 9px 0;
+            border-top: 1px solid #aaa;
+            margin: 3mm 0;
           }
+
+          .divider-dashed { border-top: 1px dashed #000; }
 
           .line {
             display: flex;
@@ -188,14 +191,11 @@ export function createReceiptHTML(
             min-width: 0;
             text-align: right;
             overflow-wrap: anywhere;
-          }
-
-          .meta strong {
             font-weight: normal;
           }
 
           .item {
-            margin: 8px 0;
+            margin: 0 0 3mm;
             break-inside: avoid;
           }
 
@@ -210,6 +210,9 @@ export function createReceiptHTML(
             padding: 6px 0;
           }
 
+          .total strong { font-weight: bold; }
+          .totals .line { margin-block: 2mm; }
+
           .footer {
             text-align: center;
             font-size: 10px;
@@ -218,7 +221,7 @@ export function createReceiptHTML(
 
           .credit {
             font-size: 8px;
-            margin-top: 10px;
+            margin-top: 2mm;
           }
         </style>
       </head>
@@ -245,54 +248,36 @@ export function createReceiptHTML(
               : ""}
 
             ${settings.phone
-              ? `<p>Tel: ${escapeHtml(settings.phone)}</p>`
+              ? `<p>${escapeHtml(settings.phone)}</p>`
               : ""}
-
-            <p class="receipt-title">
-              ${receipt.unpaid ? "UNPAID BILL" : "CUSTOMER RECEIPT"}
-            </p>
 
           </header>
 
           <div class="divider"></div>
 
-          <div class="meta">
-            ${receipt.unpaid ? "" : line("Receipt", receipt.receiptNumber)}
-            ${line("Order", receipt.orderNumber)}
-            ${line("Date", receiptDate(receipt.createdAt))}
-            ${line("Table", receipt.tableName)}
-            ${line("Cashier", receipt.cashierName)}
-          </div>
+          ${line(receipt.unpaid ? "Unpaid bill" : `Receipt: ${receipt.receiptNumber ?? ""}`,
+            receiptDate(receipt.createdAt, false))}
 
-          <div class="divider"></div>
-
-          ${line("ITEM", "AMOUNT")}
-
+          <div class="divider divider-dashed"></div>
           ${itemsHTML}
 
           <div class="divider"></div>
 
-          ${line("Subtotal", receiptMoney(receipt.subtotal))}
-
-          ${receipt.unpaid ? "" : line("Discount", receiptMoney(receipt.discountAmount))}
-          ${receipt.serviceCharge > 0 ? line(
-            `Service charge (${receipt.serviceChargeRateBps / 100}%)`, receiptMoney(receipt.serviceCharge)
-          ) : ""}
-
+          <div class="totals">
+            ${line("Subtotal", receiptMoney(receipt.subtotal))}
+            ${!receipt.unpaid && receipt.discountAmount > 0 ? line("Discount", receiptMoney(receipt.discountAmount)) : ""}
+            ${receipt.serviceCharge > 0 ? line("Service charge", receiptMoney(receipt.serviceCharge)) : ""}
+            ${line(receipt.unpaid ? "AMOUNT DUE LKR" : "TOTAL LKR", receiptMoney(receipt.total), "total")}
+          </div>
           <div class="divider"></div>
 
-          ${line("TOTAL LKR", receiptMoney(receipt.total), "total")}
-
-          ${receipt.unpaid ? line("Status", "PAYMENT OUTSTANDING") : `
+          ${receipt.unpaid ? "" : `
           ${line(
             "Payment",
             paymentMethodLabel(receipt.paymentMethod)
           )}
 
-          ${line(
-            "Received",
-            receiptMoney(receipt.amountReceived)
-          )}
+          ${receipt.paymentMethod === "cash" ? line("Received", receiptMoney(receipt.amountReceived)) : ""}
 
           ${receipt.paymentMethod === "cash"
             ? line("Change", receiptMoney(receipt.changeAmount))
@@ -303,13 +288,8 @@ export function createReceiptHTML(
             : ""}
           `}
 
-          <div class="divider"></div>
-
           <footer class="footer">
-            <p>${escapeHtml(settings.footer)}</p>
-            ${receipt.legacyReceipt ? "<p>Historical receipt reconstructed from saved transaction data.</p>" : ""}
-
-            <p>Please visit again.</p>
+            <p>${escapeHtml(settings.footer || "Thank you! Come again.")}</p>
 
             <p class="credit">
               Powered by NeeZ Innovations
@@ -322,66 +302,16 @@ export function createReceiptHTML(
   `;
 }
 
-export async function printReceipt(
-  receipt,
-  paperWidth
-) {
-  const printWindow = window.open(
-    "",
-    "_blank",
-    "width=420,height=700"
-  );
+export function printReceipt(receipt, paperWidth) {
+  return runReceiptPrint(async (printWindow) => {
+    const printDocument = printWindow.document;
+    printDocument.open();
+    printDocument.write(createReceiptHTML(receipt, paperWidth));
+    printDocument.close();
 
-  if (!printWindow) {
-    throw new Error(
-      "Allow browser pop-ups to print receipts."
-    );
-  }
-
-  try {
-    printWindow.opener = null;
-    printWindow.document.open();
-
-    printWindow.document.write(
-      createReceiptHTML(
-        receipt,
-        paperWidth
-      )
-    );
-
-    printWindow.document.close();
-
-    const images = Array.from(
-      printWindow.document.images
-    );
-
-    await Promise.all(
-      images.map((image) =>
-        image.decode
-          ? image.decode().catch(() => {})
-          : Promise.resolve()
-      )
-    );
-
-    if (printWindow.document.fonts) {
-      await printWindow.document.fonts.ready;
-    }
-
-    if (printWindow.closed) {
-      throw new Error("Print window was closed.");
-    }
-
-    printWindow.addEventListener(
-      "afterprint",
-      () => printWindow.close(),
-      { once: true }
-    );
-
-    printWindow.focus();
-    printWindow.print();
-
-  } catch (error) {
-    printWindow.close();
-    throw error;
-  }
+    await Promise.all(Array.from(printDocument.images, (image) =>
+      image.decode ? image.decode().catch(() => {}) : Promise.resolve(),
+    ));
+    await printDocument.fonts?.ready;
+  });
 }

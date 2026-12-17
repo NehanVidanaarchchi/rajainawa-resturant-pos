@@ -13,10 +13,12 @@ import {
 } from "lucide-react";
 
 import { useLocation } from "react-router-dom";
+import CustomerDisplayButton from "./CustomerDisplayButton";
 
 import { useAuth } from "../../context/useAuth";
 
 import { workspaceLinks } from "../../config/navigation";
+import { Badge } from "../ui";
 import toast from "react-hot-toast";
 import { canEnterPOSFullscreen, enterPOSFullscreen } from "../../utils/posFullscreen";
 
@@ -76,7 +78,7 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
           onClick={onMenuClick}
           aria-label="Open navigation"
         >
-          <Menu size={23} />
+          <Menu size={23} aria-hidden="true" />
         </button>
 
         <div className="topbar-mark" aria-hidden="true">
@@ -94,6 +96,7 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
       </div>
 
       <div className="topbar-right">
+        {profile.role === "cashier" && <CustomerDisplayButton />}
         <div className="topbar-date">
           <CalendarDays size={18} />
 
@@ -102,12 +105,8 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
           </span>
         </div>
 
-        <div
-          role="status"
-          className={`connection-status ${
-            isOnline ? "online" : "offline"
-          }`}
-        >
+        <div role="status">
+          <Badge variant={isOnline ? "success" : "danger"} dot={false}>
           {isOnline ? (
             <Wifi size={17} />
           ) : (
@@ -117,6 +116,7 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
           <span>
             {isOnline ? "Online" : "Offline"}
           </span>
+          </Badge>
         </div>
         {!fullscreen && canEnterPOSFullscreen() && (
           <button type="button" className="topbar-fullscreen" aria-label="Enter fullscreen"
@@ -133,7 +133,7 @@ export default function Topbar({ onMenuClick, mobileOpen, isOnline }) {
           </span>
           <div>
             <strong>{profile.name || profile.username}</strong>
-            <span>{profile.role}</span>
+            <span>{profile.isSuperAdmin ? "Super Admin" : profile.role}</span>
           </div>
         </div>
       </div>

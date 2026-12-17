@@ -32,6 +32,10 @@ localDB.version(3).stores({
   cashClosings: "id, restaurantId",
 });
 
+localDB.version(4).stores({
+  paymentVoids: "id, restaurantId",
+});
+
 export async function initializeLocalDB() {
   try {
     await localDB.open();

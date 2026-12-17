@@ -458,15 +458,17 @@ export default function Reports() {
           />
 
           <ReportTable
-            title="Food sales performance"
+            title="Product sales by size"
             headings={[
               "Food item",
+              "Size",
               "Portions sold",
               "Gross sales",
             ]}
             rows={report.foodSales.map(
               (item) => [
                 item.name,
+                item.variantName,
                 item.quantity,
                 formatCurrency(item.grossSales),
               ]

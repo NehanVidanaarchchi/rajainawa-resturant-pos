@@ -1,3 +1,4 @@
+﻿import VariantInventory from "../../components/admin/VariantInventory";
 import { useState, useRef } from "react";
 
 import {
@@ -273,6 +274,7 @@ export default function Inventory() {
 
   return (
     <section className="management-page">
+      <VariantInventory key={scope.restaurantId} restaurantId={scope.restaurantId} uid={user.uid} online={isOnline} />
 
       <div className="page-heading">
         <div>

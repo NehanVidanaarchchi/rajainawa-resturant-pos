@@ -1,3 +1,4 @@
+import useConfirm from "../../hooks/useConfirm";
 import {
   useState,
 } from "react";
@@ -26,6 +27,7 @@ import "../../styles/management.css";
 import "../../styles/inventory.css";
 
 export default function Recipes() {
+  const confirm = useConfirm();
   const { profile } = useAuth();
 
   const restaurantId =
@@ -93,12 +95,10 @@ export default function Recipes() {
     inventoryResult.error ||
     recipesResult.error;
 
-  function changeProduct(id) {
+  async function changeProduct(id) {
     if (
       dirty &&
-      !window.confirm(
-        "Discard unsaved recipe changes?"
-      )
+      !await confirm({ title: "Confirm action", message: "Discard unsaved recipe changes?" })
     ) return;
 
     setProductId(id);
@@ -202,9 +202,7 @@ export default function Recipes() {
       Object.values(variants)
         .some((items) => items.length === 0)
     ) {
-      const confirmed = window.confirm(
-        "Some portions have no recipe. They will not deduct inventory. Continue?"
-      );
+      const confirmed = await confirm({ title: "Confirm action", message: "Some portions have no recipe. They will not deduct inventory. Continue?" });
 
       if (!confirmed) return;
     }

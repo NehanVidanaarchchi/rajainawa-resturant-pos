@@ -39,6 +39,7 @@ import {
 import "../../styles/management.css";
 import "../../styles/receipt.css";
 import ServiceChargeSettings from "../../components/admin/ServiceChargeSettings";
+import OnlinePaymentDetails from "../../components/admin/OnlinePaymentDetails";
 
 export default function Settings() {
   const { profile, user } = useAuth();
@@ -114,7 +115,9 @@ function ReceiptSettings({ profile }) {
       setImageLoading(true);
 
       const logoUrl =
-        await compressImage(file, 80 * 1024);
+        await compressImage(file, 80 * 1024, {
+          maxWidth: 384, maxHeight: 280, initialQuality: 0.95, qualityStep: 0.05,
+        });
 
       setForm((previous) => ({
         ...previous,
@@ -255,6 +258,7 @@ function ReceiptSettings({ profile }) {
       )}
 
       <ServiceChargeSettings restaurantId={restaurantId} isOnline={isOnline} />
+      <OnlinePaymentDetails restaurantId={restaurantId} isOnline={isOnline} />
 
       <div className="receipt-settings-grid">
 

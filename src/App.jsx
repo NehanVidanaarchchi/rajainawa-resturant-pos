@@ -1,4 +1,5 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import CustomerDisplay from "./pages/display/CustomerDisplay";
 import { navigation } from "./config/navigation";
 import AppLayout from "./layouts/AppLayout";
 import Dashboard from "./pages/admin/Dashboard";
@@ -36,8 +37,6 @@ const modulePages = {
   "/admin/expenses": Expenses,
   "/admin/cash-closing": CashClosing,
   "/pos/takeaway": POS,
-  "/pos/orders": Orders,
-  "/pos/payments": Payments,
   "/kitchen/completed": CompletedOrders,
 };
 
@@ -66,6 +65,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/customer-display" element={<CustomerDisplay />} />
       <Route element={<ProtectedRoute allowedRoles={staffRoles} />}>
         <Route element={<AppLayout />}>
           {workspaces.map(({ roles, home, Page, modules }) => (

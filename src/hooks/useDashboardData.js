@@ -1,3 +1,4 @@
+import { excludeVoidedPayments } from "../services/restaurantFinanceService";
 import { useEffect, useMemo, useState } from "react";
 import { buildDashboardData } from "../services/dashboardService";
 import { getBusinessDate, getBusinessStart, shiftBusinessDate } from "../utils/businessDate";
@@ -21,21 +22,22 @@ export default function useDashboardData(restaurantId) {
     start: getBusinessStart(shiftBusinessDate(today, -29)).getTime(),
     end: getBusinessStart(shiftBusinessDate(today, 2)).getTime(),
   });
+  const voids = useRestaurantCollection(restaurantId, "paymentVoids");
   const orders = useRestaurantCollection(restaurantId, "orders");
   const tables = useRestaurantCollection(restaurantId, "tables");
   const inventory = useRestaurantCollection(restaurantId, "inventory");
   const kitchen = useKitchenOrders(restaurantId);
 
   const dashboard = useMemo(() => buildDashboardData({
-    payments: payments.data,
+    payments: excludeVoidedPayments(payments.data, voids.data),
     orders: orders.data,
     tables: tables.data,
     inventory: inventory.data,
     tickets: kitchen.orders,
     today,
-  }), [payments.data, orders.data, tables.data, inventory.data, kitchen.orders, today]);
+  }), [payments.data, voids.data, orders.data, tables.data, inventory.data, kitchen.orders, today]);
 
-  const sources = { Payments: payments, Orders: orders, Tables: tables, Inventory: inventory, Kitchen: kitchen };
+  const sources = { Payments: payments, Voids: voids, Orders: orders, Tables: tables, Inventory: inventory, Kitchen: kitchen };
   const errorMessages = Object.entries(sources).flatMap(([label, source]) =>
     source.error ? [`${label}: ${source.error}`] : []);
   return {

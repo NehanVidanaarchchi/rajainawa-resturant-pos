@@ -89,16 +89,6 @@ export const navigation = {
       path: "/pos/takeaway",
       icon: ShoppingBag,
     },
-    {
-      label: "Order History",
-      path: "/pos/orders",
-      icon: ReceiptText,
-    },
-    {
-      label: "Payments",
-      path: "/pos/payments",
-      icon: Wallet,
-    },
   ],
 
   kitchen: [
@@ -117,5 +107,5 @@ export const navigation = {
 
 export function workspaceLinks(role) {
   if (role !== "admin") return navigation[role] ?? [];
-  return [...navigation.admin, ...navigation.cashier.filter(({ path }) => path !== "/pos/payments"), navigation.kitchen[1]];
+  return [...navigation.admin, ...navigation.cashier, navigation.kitchen[1]];
 }

@@ -7,13 +7,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function profileExists() {
-      return signedIn()
-        && exists(
-          /databases/$(database)/documents/users/$(request.auth.uid)
-        );
-    }
-
     function userProfile() {
       return get(
         /databases/$(database)/documents/users/$(request.auth.uid)
@@ -26,24 +19,18 @@ service cloud.firestore {
         && request.auth.token.email is string;
     }
 
-    function isActive() {
-      return profileExists()
-        && isStaffAuthenticated()
-        && userProfile().active == true
-        && userProfile().username is string
-        && userProfile().username.matches('^[a-z0-9._-]{3,30}$')
-        && request.auth.token.email
-          == userProfile().username + "@neezpos.example"
-        && userProfile().role in [
-          "admin",
-          "cashier",
-          "kitchen"
-        ];
+    function validRestaurantProfile(profile, restaurantId) {
+      return profile.restaurantId == restaurantId
+        && profile.active == true
+        && profile.username is string
+        && profile.username.matches('^[a-z0-9._-]{3,30}$')
+        && request.auth.token.email == profile.username + "@neezpos.example"
+        && profile.role in ["admin", "cashier", "kitchen"];
     }
 
     function belongsToRestaurant(restaurantId) {
-      return isActive()
-        && userProfile().restaurantId == restaurantId;
+      return isStaffAuthenticated()
+        && validRestaurantProfile(userProfile(), restaurantId);
     }
 
     function isAdmin(restaurantId) {
@@ -90,66 +77,54 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function validVariant(variant, expectedName) {
-      return variant is map
-        && variant.keys().hasOnly(["name", "price", "enabled"])
-        && variant.name == expectedName
-        && variant.price is number
-        && variant.price >= 0
-        && variant.price <= 1000000
+    function validSizePrice(price) {
+      return price is number && price >= 0 && price <= 1000000;
+    }
+
+    function validVariant(variant, allowedKeys) {
+      let name = variant.name;
+      let price = variant.price;
+      return variant.keys().hasOnly(allowedKeys)
+        && name.matches('(?s)^.{1,60}$')
+        && ("id" in variant ? variant.id.matches('^[a-z0-9_-]{1,60}$') : name in ["Normal", "Medium", "Large"])
+        && validSizePrice(price)
+        && validSizePrice(variant.get("morningPrice", 0))
+        && validSizePrice(variant.get("lunchPrice", 0))
         && variant.enabled is bool;
     }
 
     function validProduct(data) {
-      return data.keys().hasAll([
-          "name",
-          "categoryId",
-          "description",
-          "imageUrl",
-          "variants",
-          "available",
-          "archived",
-          "createdAt",
-          "updatedAt"
-        ])
-        && data.keys().hasOnly([
-          "name",
-          "categoryId",
-          "description",
-          "imageUrl",
-          "variants",
-          "available",
-          "archived",
-          "createdAt",
-          "updatedAt", "serviceChargeEligible"
-        ])
+      let variants = data.variants;
+      let size = variants.size();
+      let staffName = data.get("staffName", "");
+      let aliases = data.get("searchAliases", "");
+      let image = data.imageUrl;
+      let variantKeys = ["id", "name", "price", "enabled", "morningPrice", "lunchPrice"];
+      return data.keys().hasOnly(["name", "categoryId", "description", "imageUrl", "variants",
+          "available", "archived", "createdAt", "updatedAt", "serviceChargeEligible", "staffName", "searchAliases"])
         && data.get("serviceChargeEligible", false) is bool
-        && data.name is string
-        && data.name.size() > 0
-        && data.name.size() <= 100
-        && data.categoryId is string
-        && data.categoryId.size() <= 1500
-        && data.categoryId.matches('^[^/]+$')
-        && data.description is string
-        && data.description.size() <= 500
-        && data.imageUrl is string
-        && data.imageUrl.size() <= 200000
-        && (data.imageUrl == "" || data.imageUrl.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'))
-        && data.available is bool
-        && data.archived is bool
-        && (!data.archived || !data.available)
-        && data.variants is list
-        && data.variants.size() == 3
-        && validVariant(data.variants[0], "Normal")
-        && validVariant(data.variants[1], "Medium")
-        && validVariant(data.variants[2], "Large")
-        && (
-          data.variants[0].enabled ||
-          data.variants[1].enabled ||
-          data.variants[2].enabled
-        )
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
+        && staffName is string && staffName.size() <= 100
+        && aliases is string && aliases.size() <= 500
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.categoryId is string && data.categoryId.size() <= 1500 && data.categoryId.matches('^[^/]+$')
+        && data.description is string && data.description.size() <= 500
+        && image is string && image.size() <= 200000
+        && (image == "" || image.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+=*$'))
+        && data.available is bool && data.archived is bool && (!data.archived || !data.available)
+        && data.createdAt is timestamp && data.updatedAt is timestamp
+        && variants is list && size >= 1 && size <= 8
+        && validVariant(variants[0], variantKeys)
+        && (size <= 1 || validVariant(variants[1], variantKeys))
+        && (size <= 2 || validVariant(variants[2], variantKeys))
+        && (size <= 3 || validVariant(variants[3], variantKeys))
+        && (size <= 4 || validVariant(variants[4], variantKeys))
+        && (size <= 5 || validVariant(variants[5], variantKeys))
+        && (size <= 6 || validVariant(variants[6], variantKeys))
+        && (size <= 7 || validVariant(variants[7], variantKeys))
+        && (variants[0].enabled || (size > 1 && variants[1].enabled)
+          || (size > 2 && variants[2].enabled) || (size > 3 && variants[3].enabled)
+          || (size > 4 && variants[4].enabled) || (size > 5 && variants[5].enabled)
+          || (size > 6 && variants[6].enabled) || (size > 7 && variants[7].enabled));
     }
 
     function activeCategory(restaurantId, categoryId) {
@@ -173,18 +148,42 @@ service cloud.firestore {
       return /databases/$(database)/documents/restaurants/$(rid)/products/$(pid);
     }
 
+    function pricingPath(rid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/settings/pricing;
+    }
+
+    function localPricingMillis(time) {
+      return time.toMillis() + 19800000;
+    }
+
+    function earlyLunch(rid, now) {
+      let path = pricingPath(rid);
+      let start = now - now % 86400000;
+      return exists(path) && get(path).data.earlyLunch == true
+        && localPricingMillis(get(path).data.updatedAt) >= start;
+    }
+
+    function acceptedVariantPrice(rid, variant) {
+      let now = localPricingMillis(request.time);
+      let morning = variant.get("morningPrice", variant.price);
+      let lunch = variant.get("lunchPrice", variant.price);
+      return morning == lunch ? morning :
+        (now % 86400000 >= 41400000 || earlyLunch(rid, now) ? lunch : morning);
+    }
+
     function validOrderItem(rid, oid, item) {
       let product = get(productPath(rid, item.productId)).data;
       let variant = product.variants[item.variantIndex];
       let variantId = variant.get("id", {"Normal": "normal", "Medium": "medium", "Large": "large"}.get(variant.name, ""));
       let cents = item.unitPriceCents;
+      let price = acceptedVariantPrice(rid, variant);
       let quantity = item.quantity;
       let lineCents = cents * quantity;
       return product.get("active", true) == true && product.get("archived", false) == false
         && product.available == true && variant.get("enabled", true) == true
         && quantity is int && quantity >= 1 && quantity <= 99
-        && cents is int && cents >= 0 && variant.price == cents / 100.0
-        && item.unitPrice == variant.price && item.lineTotal == lineCents / 100.0
+        && cents is int && cents >= 0 && price == cents / 100.0
+        && item.unitPrice == price && item.lineTotal == lineCents / 100.0
         && categoryEnabled(rid, product.categoryId)
         && item.get("serviceChargeEligible", false) == product.get("serviceChargeEligible", false)
         && item.diff({
@@ -258,7 +257,7 @@ service cloud.firestore {
         && ticket.items == order.items
         && ticket.createdBy == request.auth.uid
         && ticket.cashierName == order.cashierName
-        && ticket.status == "pending"
+        && ticket.status == order.status
         && ticket.createdAt == request.time
         && ticket.updatedAt == request.time;
     }
@@ -282,7 +281,7 @@ service cloud.firestore {
         && order.orderNumber.size() <= 40
         && order.requestFingerprint is string
         && order.requestFingerprint.size() <= 10000
-        && order.status == "pending"
+        && order.status in ["pending", "served"]
         && order.paymentStatus == "unpaid"
         && order.currency == "LKR"
         && order.ticketCount == 1
@@ -350,6 +349,7 @@ service cloud.firestore {
           || (oldStatus == "preparing" && newStatus == "ready")
         ))
         || (userProfile().role in ["admin", "cashier"] && oldStatus == "ready" && newStatus == "served")
+        || (userProfile().role in ["admin", "kitchen"] && oldStatus in ["pending", "preparing", "ready"] && newStatus == "served")
       );
     }
 
@@ -360,7 +360,8 @@ service cloud.firestore {
         || (after.status == "ready" && after.readyAt == request.time && after.readyBy == request.auth.uid
           && changed.hasOnly(["status", "updatedAt", "updatedBy", "readyAt", "readyBy"]))
         || (after.status == "served" && after.servedAt == request.time && after.servedBy == request.auth.uid
-          && changed.hasOnly(["status", "updatedAt", "updatedBy", "servedAt", "servedBy"]))
+          && (!changed.hasAny(["readyAt"]) || after.readyAt == request.time)
+          && changed.hasOnly(["status", "updatedAt", "updatedBy", "servedAt", "servedBy", "readyAt"]))
       );
     }
 
@@ -442,7 +443,7 @@ service cloud.firestore {
       let path = ticketPath(rid, tid);
       let ticket = getAfter(path).data;
       let extra = itemSum(ticket.items);
-      return openDirectOrder(before) && before.ticketCount < 50 && rid == before.restaurantId
+      return openDirectOrder(before) && before.ticketCount < 200 && rid == before.restaurantId
         && tid.matches("^[a-zA-Z0-9_-]{16,80}$") && !exists(path)
         && ticket.createdAt == request.time && ticket.orderId == oid && ticket.createdBy == request.auth.uid
         && after.diff(before).affectedKeys().hasOnly([
@@ -450,11 +451,12 @@ service cloud.firestore {
           "serviceEligibleCents"
         ])
         && validOrderItems(rid, tid, ticket.items)
-        && extra > 0 && after.items == before.items.concat(ticket.items)
+        && extra >= 0 && after.items == before.items.concat(ticket.items)
         && after.totalCents == before.totalCents + extra
         && after.total == after.totalCents / 100.0 && after.subtotal == after.total
         && after.ticketCount == before.ticketCount + 1
-        && validAggregate(after, nextCounts(before, "", "pending"), tid);
+        && ticket.status in ["pending", "served"]
+        && validAggregate(after, nextCounts(before, "", ticket.status), tid);
     }
 
     function validAppendTicket(rid, tid, ticket) {
@@ -469,7 +471,7 @@ service cloud.firestore {
         && ticket.restaurantId == rid && ticket.orderNumber == before.orderNumber
         && ticket.orderType == before.orderType && ticket.tableId == before.tableId && ticket.tableName == before.tableName
         && ticket.createdBy == request.auth.uid && ticket.cashierName == userProfile().get("name", userProfile().username)
-        && ticket.status == "pending" && ticket.createdAt == request.time && ticket.updatedAt == request.time
+        && ticket.status in ["pending", "served"] && ticket.createdAt == request.time && ticket.updatedAt == request.time
         && ticket.requestFingerprint is string && ticket.requestFingerprint.size() <= 10000
         && after.get("serviceEligibleCents", 0) == before.get("serviceEligibleCents", 0) + eligibleSum(ticket.items)
         && (ticket.items.size() < 3 || validOrderItem(rid, tid, ticket.items[2]))
@@ -485,7 +487,11 @@ service cloud.firestore {
     }
 
     function paymentDay() {
-      let local = request.time + duration.value(19800, "s");
+      return businessDayAt(request.time);
+    }
+
+    function businessDayAt(time) {
+      let local = time + duration.value(19800, "s");
       return string(local.year()) + "-" + datePart(local.month()) + "-" + datePart(local.day());
     }
 
@@ -507,7 +513,7 @@ service cloud.firestore {
     function validAppliedCharge(rid, rate, charge, eligible) {
       let settings = get(/databases/$(database)/documents/restaurants/$(rid)/settings/serviceCharge).data;
       return settings.enabled == true && settings.rateBps == rate && rate > 0 && eligible > 0
-        && charge == int((eligible * rate + 5000) / 10000);
+        && charge == int((eligible * rate + 5000000) / 10000000) * 1000;
     }
 
     function validPaymentCharge(rid, p, order) {
@@ -554,6 +560,32 @@ service cloud.firestore {
       return table.activeOrderId == null && table.status == "available" && table.updatedAt == request.time;
     }
 
+    function receiptCounterPath(rid) {
+      return /databases/$(database)/documents/restaurants/$(rid)/counters/receipts;
+    }
+
+    function receiptNumber(number) {
+      return (number < 10 ? "0" : "") + string(number);
+    }
+
+    function validReceiptSequence(rid, oid, payment) {
+      let next = getAfter(receiptCounterPath(rid)).data;
+      return next.updatedAt == request.time && next.lastPaymentId == oid
+        && payment.receiptNumber == receiptNumber(next.lastNumber);
+    }
+
+    function validReceiptCounter(rid, previous, next) {
+      let path = paymentPath(rid, next.lastPaymentId);
+      let payment = getAfter(path).data;
+      return next.keys().hasOnly(["lastNumber", "lastPaymentId", "updatedAt"])
+        && next.lastNumber is int && next.lastNumber == previous + 1
+        && next.lastNumber > 0 && next.lastNumber <= 9007199254740991
+        && next.lastPaymentId.matches('^[a-zA-Z0-9_-]{16,80}$')
+        && next.updatedAt == request.time && !exists(path)
+        && payment.createdAt == request.time && payment.processedBy == request.auth.uid
+        && payment.receiptNumber == receiptNumber(next.lastNumber);
+    }
+
     function validDirectPayment(rid, oid, p) {
       let order = get(orderPath(rid, oid)).data;
       let ticket = get(ticketPath(rid, oid)).data;
@@ -567,7 +599,7 @@ service cloud.firestore {
         ])
         && paymentAllowed(order) && ticket.orderId == oid
         && (order.orderType == "takeaway" || ticket.status == "served")
-        && p.orderId == oid && p.restaurantId == rid && p.receiptNumber == "RCPT-" + oid
+        && p.orderId == oid && p.restaurantId == rid && validReceiptSequence(rid, oid, p)
         && p.orderNumber == order.orderNumber && p.items == order.items && p.orderType == order.orderType
         && p.tableId == order.tableId && p.tableName == order.tableName
         && p.processedBy == request.auth.uid && p.cashierName == userProfile().get("name", userProfile().username)
@@ -674,12 +706,26 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["initialized", "updatedAt"]);
       }
 
+      match /settings/onlinePayment {
+        allow read: if belongsToRestaurant(restaurantId) && userProfile().role in ["admin", "cashier"];
+        allow create, update: if isAdmin(restaurantId) && validOnlinePayment(request.resource.data);
+      }
+
       match /settings/serviceCharge {
         allow get: if canManageOrders(restaurantId);
         allow create, update: if isAdmin(restaurantId)
           && request.resource.data.keys().hasOnly(["enabled", "rateBps", "updatedAt"])
           && request.resource.data.enabled is bool && request.resource.data.rateBps is int
           && request.resource.data.rateBps >= 0 && request.resource.data.rateBps <= 10000
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      match /settings/pricing {
+        allow get: if canManageOrders(restaurantId);
+        allow create, update: if canManageOrders(restaurantId)
+          && localPricingMillis(request.time) % 86400000 < 41400000
+          && request.resource.data.keys().hasOnly(["earlyLunch", "updatedAt"])
+          && request.resource.data.earlyLunch is bool
           && request.resource.data.updatedAt == request.time;
       }
 
@@ -726,19 +772,63 @@ service cloud.firestore {
         allow create: if canManageOrders(restaurantId) && (
           request.resource.data.orderId == ticketId
             ? validDirectTicket(restaurantId, ticketId, request.resource.data)
-            : validAppendTicket(restaurantId, ticketId, request.resource.data));
+            : validAppendTicket(restaurantId, ticketId, request.resource.data))
+          && validTicketStock(restaurantId, ticketId, request.resource.data.items);
         allow update: if directTicketStatusUpdate(restaurantId, ticketId, resource.data, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId);
+      }
+
+      match /counters/receipts {
+        allow get: if canManageOrders(restaurantId);
+        allow create: if canManageOrders(restaurantId)
+          && validReceiptCounter(restaurantId, 0, request.resource.data);
+        allow update: if canManageOrders(restaurantId)
+          && validReceiptCounter(restaurantId, resource.data.lastNumber, request.resource.data);
       }
 
       match /payments/{paymentId} {
         allow create: if canManageOrders(restaurantId) && validDirectPayment(restaurantId, paymentId, request.resource.data);
         allow read: if belongsToRestaurant(restaurantId)
           && userProfile().role in ["admin", "cashier"];
+        allow delete: if isAdmin(restaurantId)
+          && !exists(paymentDeletionPath(restaurantId, paymentId))
+          && validPaymentDeletion(restaurantId, paymentId, resource.data,
+            getAfter(paymentDeletionPath(restaurantId, paymentId)).data);
       }
 
       match /expenses/{expenseId} {
         allow read: if isAdmin(restaurantId);
+        allow create: if isAdmin(restaurantId) && expenseId.matches('^[a-f0-9]{32}$')
+          && validNewExpense(restaurantId, request.resource.data);
+        allow update: if isAdmin(restaurantId) && resource.data.status == "recorded"
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "title", "notes", "category", "paymentMethod", "businessDate", "amount", "updatedAt", "updatedBy"
+          ])
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == request.auth.uid
+          && !exists(/databases/$(database)/documents/restaurants/$(restaurantId)/cashClosings/$(resource.data.businessDate))
+          && validExpenseDetails(restaurantId, request.resource.data);
+      }
+
+      match /paymentVoids/{paymentId} {
+        allow read: if isAdmin(restaurantId);
+      }
+
+      match /paymentDeletions/{paymentId} {
+        allow get: if isAdmin(restaurantId);
+        allow create: if isAdmin(restaurantId)
+          && !existsAfter(/databases/$(database)/documents/restaurants/$(restaurantId)/payments/$(paymentId))
+          && validPaymentDeletion(restaurantId, paymentId,
+            get(/databases/$(database)/documents/restaurants/$(restaurantId)/payments/$(paymentId)).data,
+            request.resource.data);
+      }
+
+      match /cashOpenings/{day} {
+        allow read: if belongsToRestaurant(restaurantId) && userProfile().role in ["admin", "cashier"];
+        allow create: if belongsToRestaurant(restaurantId)
+          && userProfile().role in ["admin", "cashier"]
+          && day == paymentDay()
+          && validCashOpening(day, request.resource.data)
+          && !exists(/databases/$(database)/documents/restaurants/$(restaurantId)/cashClosings/$(day));
       }
 
       match /cashClosings/{closingId} {
@@ -775,9 +865,90 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      match /variantStocks/{stockId} {
+        function validStock(data, previous) {
+          let movement = /databases/$(database)/documents/restaurants/$(restaurantId)/variantStockMovements/$(data.movementId);
+          let after = getAfter(movement).data;
+          return data.keys().hasOnly(["productId", "variantId", "quantity", "movementId", "updatedAt"])
+            && data.productId is string && data.variantId is string
+            && stockId == data.productId + ":" + data.variantId
+            && data.updatedAt == request.time && data.quantity is int
+            && data.quantity >= 0 && data.quantity <= 100000000
+            && !exists(movement) && after.stockId == stockId
+            && after.previous == previous && after.quantity == data.quantity
+            && after.productId == data.productId && after.variantId == data.variantId;
+        }
+
+        allow read: if belongsToRestaurant(restaurantId);
+        allow create: if isAdmin(restaurantId) && validStock(request.resource.data, 0);
+        allow update: if isAdmin(restaurantId) && validStock(request.resource.data, resource.data.quantity);
+        allow update: if canManageOrders(restaurantId)
+          && validOperatorStock(restaurantId, stockId, resource.data, request.resource.data);
+      }
+
+      match /variantStockMovements/{movementId} {
+        function validMovement(data) {
+          let stock = /databases/$(database)/documents/restaurants/$(restaurantId)/variantStocks/$(data.stockId);
+          let after = getAfter(stock).data;
+          let product = get(productPath(restaurantId, data.productId)).data;
+          let variant = product.variants[data.variantIndex];
+          return data.keys().hasOnly(["stockId", "productId", "variantId", "productName", "variantName",
+              "variantIndex", "previous", "quantity", "delta", "reason", "uid", "createdAt"])
+            && data.uid == request.auth.uid && data.createdAt == request.time
+            && data.productName is string && data.productName.size() <= 100
+            && data.variantName is string && data.variantName.size() <= 60
+            && data.reason is string && data.reason.size() > 0 && data.reason.size() <= 200
+            && data.previous is int && data.previous >= 0 && data.delta is int && data.delta != 0
+            && data.quantity == data.previous + data.delta
+            && after.movementId == movementId && after.updatedAt == request.time
+            && after.quantity == data.quantity && product.get("archived", false) == false
+            && data.productName == product.name && data.variantName == variant.name
+            && data.variantId == variant.get("id", {"Normal": "normal", "Medium": "medium", "Large": "large"}.get(variant.name, ""));
+        }
+
+        allow read: if isAdmin(restaurantId);
+        allow create: if isAdmin(restaurantId) && validMovement(request.resource.data);
+        allow create: if canManageOrders(restaurantId)
+          && validVariantSale(restaurantId, movementId, request.resource.data);
+      }
+
+      match /productCosts/{productId} {
+        function validCostEntry(cost) {
+          return cost is map && cost.keys().hasOnly(["id", "costCents"])
+            && cost.id is string && cost.id.matches('^[a-z0-9_-]{1,60}$')
+            && cost.costCents is int && cost.costCents >= 0 && cost.costCents <= 100000000;
+        }
+
+        function validCosts() {
+          let data = request.resource.data;
+          let costs = data.variants;
+          return data.keys().hasOnly(["variants", "updatedAt"])
+            && data.updatedAt == request.time
+            && costs is list && costs.size() <= 8
+            && (costs.size() <= 0 || validCostEntry(costs[0]))
+            && (costs.size() <= 1 || validCostEntry(costs[1]))
+            && (costs.size() <= 2 || validCostEntry(costs[2]))
+            && (costs.size() <= 3 || validCostEntry(costs[3]))
+            && (costs.size() <= 4 || validCostEntry(costs[4]))
+            && (costs.size() <= 5 || validCostEntry(costs[5]))
+            && (costs.size() <= 6 || validCostEntry(costs[6]))
+            && (costs.size() <= 7 || validCostEntry(costs[7]))
+            && existsAfter(productPath(restaurantId, productId));
+        }
+
+        allow get: if isAdmin(restaurantId);
+        allow create, update: if isAdmin(restaurantId) && validCosts();
+        allow delete: if false;
+      }
+
       match /products/{productId} {
 
         allow read: if belongsToRestaurant(restaurantId);
+
+        allow update: if isAdmin(restaurantId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["serviceChargeEligible", "updatedAt"])
+          && request.resource.data.serviceChargeEligible is bool
+          && request.resource.data.updatedAt == request.time;
 
         allow create: if isAdmin(restaurantId)
           && validProduct(request.resource.data)
@@ -795,6 +966,113 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+    }
+
+    function variantStockPath(rid, stockId) {
+      return /databases/$(database)/documents/restaurants/$(rid)/variantStocks/$(stockId);
+    }
+
+    function variantMovementPath(rid, movementId) {
+      return /databases/$(database)/documents/restaurants/$(rid)/variantStockMovements/$(movementId);
+    }
+
+    function trackedItemPath(rid, item) {
+      return variantStockPath(rid, item.productId + ":" + item.variantId);
+    }
+
+    function validTicketStock(rid, tid, items) {
+      let first = trackedItemPath(rid, items[0]);
+      return (!exists(first) || (items.size() == 1 && !exists(variantMovementPath(rid, "sale_" + tid))
+          && getAfter(first).data.movementId == "sale_" + tid
+          && getAfter(first).data.updatedAt == request.time))
+        && (items.size() < 2 || !exists(trackedItemPath(rid, items[1])))
+        && (items.size() < 3 || !exists(trackedItemPath(rid, items[2])))
+        && (items.size() < 4 || !exists(trackedItemPath(rid, items[3])));
+    }
+
+    function validOperatorStock(rid, stockId, before, after) {
+      let path = variantMovementPath(rid, after.movementId);
+      let movement = getAfter(path).data;
+      return after.diff(before).affectedKeys().hasOnly(["quantity", "movementId", "updatedAt"])
+        && after.updatedAt == request.time && !exists(path)
+        && movement.type == "sale" && movement.stockId == stockId
+        && movement.quantity == after.quantity && movement.previous == before.quantity;
+    }
+
+    function validVariantSale(rid, movementId, data) {
+      let ticket = ticketPath(rid, data.ticketId);
+      let after = getAfter(ticket).data;
+      let item = after.items[0];
+      let stock = variantStockPath(rid, data.stockId);
+      let before = get(stock).data;
+      let next = getAfter(stock).data;
+      return data.keys().hasOnly(["stockId", "ticketId", "type", "productId", "variantId", "productName",
+          "variantName", "variantIndex", "previous", "quantity", "delta", "reason", "uid", "createdAt"])
+        && data.type == "sale" && data.reason == "Order stock deduction"
+        && movementId == "sale_" + data.ticketId && !exists(ticket)
+        && after.createdBy == request.auth.uid && after.createdAt == request.time && after.items.size() == 1
+        && data.uid == request.auth.uid && data.createdAt == request.time
+        && data.stockId == item.productId + ":" + item.variantId
+        && data.productId == item.productId && data.variantId == item.variantId
+        && data.productName == item.productName && data.variantName == item.variantName && data.variantIndex == item.variantIndex
+        && data.delta == -item.quantity && data.previous == before.quantity
+        && data.quantity == before.quantity - item.quantity && data.quantity is int && data.quantity >= 0
+        && next.quantity == data.quantity && next.movementId == movementId && next.updatedAt == request.time;
+    }
+
+    function validNewExpense(rid, data) {
+      let profile = userProfile();
+      let name = profile.get("name", "");
+      return data.keys().hasOnly(["title", "notes", "category", "paymentMethod", "businessDate",
+          "amount", "createdBy", "staffName", "status", "createdAt"])
+        && validExpenseDetails(rid, data)
+        && data.createdBy == request.auth.uid
+        && data.staffName == (name == null || name == "" ? profile.username : name)
+        && data.status == "recorded" && data.createdAt == request.time;
+    }
+
+    function validExpenseDetails(rid, data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 150
+        && data.notes is string && data.notes.size() <= 500
+        && data.category in ["electricity", "water", "gas", "salary", "rent", "transport", "maintenance", "cleaning", "other"]
+        && data.paymentMethod in ["cash", "card", "transfer"]
+        && data.amount is number && data.amount > 0 && data.amount <= 1000000000
+        && data.amount == int(data.amount * 100 + 0.5) / 100.0
+        && data.businessDate is string && data.businessDate.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && data.businessDate <= paymentDay()
+        && !exists(/databases/$(database)/documents/restaurants/$(rid)/cashClosings/$(data.businessDate));
+    }
+
+    function paymentDeletionPath(rid, paymentId) {
+      return /databases/$(database)/documents/restaurants/$(rid)/paymentDeletions/$(paymentId);
+    }
+
+    function validPaymentDeletion(rid, paymentId, payment, data) {
+      let day = "businessDate" in payment && payment.businessDate is string
+        && payment.businessDate != "" ? payment.businessDate : businessDayAt(payment.createdAt);
+      return payment.status == "completed"
+        && data.keys().hasOnly(["paymentId", "businessDate", "receiptNumber", "reason", "deletedBy", "deletedAt"])
+        && data.paymentId == paymentId && data.businessDate == day
+        && data.receiptNumber == payment.get("receiptNumber", null)
+        && data.reason is string && data.reason.size() <= 500 && data.reason.matches('(?s).*[^[:space:]].*')
+        && data.deletedBy == request.auth.uid && data.deletedAt == request.time
+        && !exists(/databases/$(database)/documents/restaurants/$(rid)/cashClosings/$(day));
+    }
+
+    function validCashOpening(day, data) {
+      return data.keys().hasOnly(["businessDate", "amountCents", "openedBy", "createdAt"])
+        && data.businessDate == day
+        && data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 100000000000
+        && data.openedBy == request.auth.uid && data.createdAt == request.time;
+    }
+
+    function validOnlinePayment(data) {
+      return data.keys().hasOnly(["bankName", "accountNumber", "accountHolderName", "branch", "updatedAt"])
+        && data.bankName is string && data.bankName.size() > 0 && data.bankName.size() <= 100
+        && data.accountNumber is string && data.accountNumber.size() > 0 && data.accountNumber.size() <= 64
+        && data.accountHolderName is string && data.accountHolderName.size() > 0 && data.accountHolderName.size() <= 150
+        && data.branch is string && data.branch.size() > 0 && data.branch.size() <= 100
+        && data.updatedAt == request.time;
     }
 
     function validReceiptSettings(data) {
